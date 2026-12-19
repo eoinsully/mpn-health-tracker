@@ -63,7 +63,3 @@ create policy "Users manage own tracker state"
 * No API keys or personal health records are hardcoded into the HTML file.
 * Supabase credentials entered in the modal are stored only in that browser's `localStorage` (`pv_supabase_config_v1`).
 * Third-party CDN scripts (Tailwind CSS, Chart.js, SQL.js, and Supabase JS) are loaded at runtime for rendering, local `.db` parsing, and optional sync.
-
-## License
-
-Add a `LICENSE` file (for example, MIT) if you want others to freely reuse, fork, and adapt the tracker.
