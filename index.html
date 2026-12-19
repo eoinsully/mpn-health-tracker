@@ -1,0 +1,3623 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MPN Health Tracker</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-wasm.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg-primary: #f8fafc;
+      --bg-card: #ffffff;
+      --text-primary: #0f172a;
+      --text-muted: #64748b;
+      --border-color: #e2e8f0;
+      --accent: #0d9488;
+      --accent-hover: #0f766e;
+    }
+    .dark {
+      --bg-primary: #0b1120;
+      --bg-card: #111827;
+      --text-primary: #f1f5f9;
+      --text-muted: #94a3b8;
+      --border-color: #1f2937;
+    }
+    body {
+      background-color: var(--bg-primary);
+      color: var(--text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    }
+    .card {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 1rem;
+    }
+    .nav-btn.active {
+      background-color: rgba(13, 148, 136, 0.14);
+      color: #0d9488;
+      font-weight: 600;
+    }
+    .input-field {
+      width: 100%;
+      padding: 0.5rem 0.75rem;
+      border-radius: 0.5rem;
+      border: 1px solid var(--border-color);
+      background-color: var(--bg-primary);
+      color: var(--text-primary);
+      font-size: 0.875rem;
+    }
+    .input-field:focus {
+      outline: none;
+      border-color: #0d9488;
+      box-shadow: 0 0 0 2px rgba(13, 148, 136, 0.2);
+    }
+    .btn-primary {
+      background-color: #0d9488;
+      color: #ffffff;
+      padding: 0.55rem 1rem;
+      border-radius: 0.6rem;
+      font-weight: 600;
+      font-size: 0.875rem;
+      transition: background-color 0.15s;
+    }
+    .btn-primary:hover {
+      background-color: #0f766e;
+    }
+    .btn-secondary {
+      background-color: transparent;
+      color: var(--text-primary);
+      border: 1px solid var(--border-color);
+      padding: 0.5rem 0.9rem;
+      border-radius: 0.6rem;
+      font-weight: 500;
+      font-size: 0.875rem;
+    }
+    .btn-secondary:hover {
+      background-color: rgba(100, 116, 139, 0.08);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    th, td {
+      padding: 0.65rem 0.75rem;
+      text-align: left;
+      border-bottom: 1px solid var(--border-color);
+      font-size: 0.85rem;
+    }
+    th {
+      color: var(--text-muted);
+      font-weight: 600;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+  </style>
+</head>
+<body class="min-h-screen transition-colors duration-200">
+  <!-- Header -->
+  <header class="sticky top-0 z-30 border-b" style="background-color: var(--bg-card); border-color: var(--border-color);">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div id="headerBadge" class="w-10 h-10 rounded-xl bg-teal-600 text-white flex items-center justify-center font-bold text-sm shadow-sm">
+          MPN
+        </div>
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <h1 class="font-bold text-lg leading-tight">MPN Health Tracker</h1>
+            <select id="mpnConditionSelect" onchange="setMPNCondition(this.value)" class="text-xs font-medium rounded-lg px-2 py-1 border" style="background-color: var(--bg-main); border-color: var(--border-color); color: var(--text-main);" title="Select your MPN condition">
+              <option value="PV">Polycythemia Vera (PV)</option>
+              <option value="ET">Essential Thrombocythemia (ET)</option>
+              <option value="MF">Myelofibrosis (MF)</option>
+              <option value="MPN-U">Pre-MF / MPN-U</option>
+              <option value="OTHER">Other MPN</option>
+            </select>
+          </div>
+          <p id="headerSubtitle" class="text-xs" style="color: var(--text-muted);">Private Local Browser Storage · Hematocrit Target &lt; 0.45 (45%)</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <button onclick="openSupabaseModal()" class="btn-secondary text-xs sm:text-sm flex items-center gap-1.5" id="sbStatusBtn" title="Connect Supabase Cloud Sync">
+          <span id="sbDot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+          <span id="sbStatusText">Local Only</span>
+        </button>
+        <button onclick="toggleTheme()" class="btn-secondary text-xs sm:text-sm" id="themeBtn">Dark Mode</button>
+      </div>
+    </div>
+    <!-- Tabs -->
+    <nav class="max-w-7xl mx-auto px-4 pb-2 flex gap-1 overflow-x-auto">
+      <button onclick="switchTab('dashboard')" class="nav-btn active px-3 py-1.5 rounded-lg text-sm whitespace-nowrap" data-tab="dashboard">Dashboard</button>
+      <button onclick="switchTab('profile')" class="nav-btn px-3 py-1.5 rounded-lg text-sm whitespace-nowrap" data-tab="profile">Profile &amp; Weight</button>
+      <button onclick="switchTab('bodymap')" class="nav-btn px-3 py-1.5 rounded-lg text-sm whitespace-nowrap" data-tab="bodymap">Body Map</button>
+      <button onclick="switchTab('ironbrain')" class="nav-btn px-3 py-1.5 rounded-lg text-sm whitespace-nowrap" data-tab="ironbrain">Iron &amp; Brain</button>
+      <button onclick="switchTab('blood')" class="nav-btn px-3 py-1.5 rounded-lg text-sm whitespace-nowrap" data-tab="blood">Blood Counts (FBC)</button>
+      <button onclick="switchTab('panels')" class="nav-btn px-3 py-1.5 rounded-lg text-sm whitespace-nowrap" data-tab="panels">Independent Panels</button>
+      <button onclick="switchTab('symptoms')" class="nav-btn px-3 py-1.5 rounded-lg text-sm whitespace-nowrap" data-tab="symptoms">Symptoms (MPN-10)</button>
+      <button onclick="switchTab('watch')" class="nav-btn px-3 py-1.5 rounded-lg text-sm whitespace-nowrap" data-tab="watch">Amazfit Watch</button>
+      <button onclick="switchTab('risks')" class="nav-btn px-3 py-1.5 rounded-lg text-sm whitespace-nowrap" data-tab="risks">Risk Events</button>
+      <button onclick="switchTab('nutrition')" class="nav-btn px-3 py-1.5 rounded-lg text-sm whitespace-nowrap" data-tab="nutrition">Nutrition &amp; Meals</button>
+      <button onclick="switchTab('lifestyle')" class="nav-btn px-3 py-1.5 rounded-lg text-sm whitespace-nowrap" data-tab="lifestyle">Supplements &amp; Logs</button>
+      <button onclick="switchTab('import')" class="nav-btn px-3 py-1.5 rounded-lg text-sm whitespace-nowrap" data-tab="import">CSV Import / Export</button>
+    </nav>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 py-6 space-y-6">
+    <!-- Toast -->
+    <div id="toast" class="hidden fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-sm shadow-lg"></div>
+
+    <!-- DASHBOARD TAB -->
+    <section id="tab-dashboard" class="space-y-6">
+      <!-- Clinical Alert Banner -->
+      <div id="ironAlert" class="hidden p-4 rounded-xl border border-amber-500/40 bg-amber-500/10 flex items-start gap-3">
+        <div class="text-amber-500 font-bold text-lg">⚠</div>
+        <div>
+          <h3 class="font-semibold text-sm text-amber-600 dark:text-amber-400">Functional Iron Deficiency Alert</h3>
+          <p id="ironAlertText" class="text-xs mt-0.5" style="color: var(--text-primary);"></p>
+        </div>
+      </div>
+
+      <!-- Traffic Light Legend -->
+      <div class="flex flex-wrap items-center justify-between gap-2 text-xs" style="color: var(--text-muted);">
+        <span>Latest blood metrics are color-coded against clinical &amp; PV target ranges:</span>
+        <div class="flex items-center gap-3">
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> In Range / Target</span>
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span> Borderline / Watch</span>
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-red-500"></span> Out of Range / ≥ 0.45 Hct</span>
+        </div>
+      </div>
+
+      <!-- KPI Grid -->
+      <div id="kpiGrid" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4"></div>
+
+      <!-- Dual-Axis Interactive Chart -->
+      <div class="card p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="font-bold text-base">Discrete Lab &amp; Metric Bar Chart</h2>
+            <p class="text-xs" style="color: var(--text-muted);">Bars show exact recorded values with color-coded status. Dashed line marks the healthy threshold limit for the selected metric.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="chartMetricA" class="input-field !w-auto" onchange="renderDashboardChart()">
+              <option value="hct">Hematocrit (%)</option>
+              <option value="hb">Haemoglobin (g/dL)</option>
+              <option value="platelets">Platelets (×10⁹/L)</option>
+              <option value="wbc">WBC (×10⁹/L)</option>
+              <option value="ferritin">Ferritin (ng/mL)</option>
+              <option value="tsat">TSAT (%)</option>
+              <option value="tss">MPN-10 TSS (/100)</option>
+              <option value="sleepScore">Sleep Score</option>
+            </select>
+            <span class="text-xs" style="color: var(--text-muted);">vs</span>
+            <select id="chartMetricB" class="input-field !w-auto" onchange="renderDashboardChart()">
+              <option value="none" selected>— None (Recommended) —</option>
+              <option value="platelets">Platelets (×10⁹/L)</option>
+              <option value="hct">Hematocrit (%)</option>
+              <option value="hb">Haemoglobin (g/dL)</option>
+              <option value="wbc">WBC (×10⁹/L)</option>
+              <option value="ferritin">Ferritin (ng/mL)</option>
+              <option value="tsat">TSAT (%)</option>
+              <option value="tss">MPN-10 TSS (/100)</option>
+              <option value="sleepScore">Sleep Score</option>
+            </select>
+          </div>
+        </div>
+        <div class="h-80 w-full">
+          <canvas id="dashboardChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Bottom Snapshot Cards -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="card p-5">
+          <h3 class="font-semibold text-sm mb-2">Latest Symptoms Snapshot (MPN-10)</h3>
+          <div id="symptomSnapshot" class="text-sm" style="color: var(--text-muted);">No symptom entries yet.</div>
+        </div>
+        <div class="card p-5">
+          <h3 class="font-semibold text-sm mb-2">Latest Amazfit Watch Snapshot</h3>
+          <div id="watchSnapshot" class="text-sm" style="color: var(--text-muted);">No watch entries yet.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PROFILE & WEIGHT TAB -->
+    <section id="tab-profile" class="hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- Personal Profile Setup Card -->
+        <div class="lg:col-span-6 card p-5 space-y-4">
+          <div>
+            <h2 class="font-bold text-base">Personal Profile Setup</h2>
+            <p class="text-xs" style="color: var(--text-muted);">Set your details and bone-structure measurements (wrist, ankle, neck) to estimate a non-BMI healthy weight range tailored to your frame.</p>
+          </div>
+          <form onsubmit="saveProfile(event)" class="grid grid-cols-2 gap-3">
+            <div class="col-span-2">
+              <label class="text-xs font-medium">Name</label>
+              <input type="text" id="pr_name" placeholder="Your name" class="input-field mt-1" />
+            </div>
+            <div>
+              <label class="text-xs font-medium">Age (years)</label>
+              <input type="number" min="18" max="120" id="pr_age" placeholder="45" class="input-field mt-1" />
+            </div>
+            <div>
+              <label class="text-xs font-medium">Gender</label>
+              <select id="pr_gender" class="input-field mt-1">
+                <option value="male">Male</option>
+                <option value="female">Female</option>
+              </select>
+            </div>
+            <div>
+              <label class="text-xs font-medium">Height (cm)</label>
+              <input type="number" step="0.1" min="120" max="240" id="pr_height" placeholder="175" class="input-field mt-1" />
+            </div>
+            <div>
+              <label class="text-xs font-medium">Wrist Circumference (cm)</label>
+              <input type="number" step="0.1" min="10" max="30" id="pr_wrist" placeholder="17.5" class="input-field mt-1" />
+            </div>
+            <div>
+              <label class="text-xs font-medium">Ankle Circumference (cm)</label>
+              <input type="number" step="0.1" min="14" max="40" id="pr_ankle" placeholder="22.5" class="input-field mt-1" />
+            </div>
+            <div>
+              <label class="text-xs font-medium">Neck Circumference (cm)</label>
+              <input type="number" step="0.1" min="25" max="60" id="pr_neck" placeholder="38.0" class="input-field mt-1" />
+            </div>
+            <div>
+              <label class="text-xs font-medium">Prior Peak / Pre-Drop Weight (kg)</label>
+              <input type="number" step="0.1" min="30" max="300" id="pr_peak_weight" placeholder="e.g., 100.0" class="input-field mt-1" />
+            </div>
+            <div>
+              <label class="text-xs font-medium">Baseline Thigh Circumference (cm)</label>
+              <input type="number" step="0.1" min="20" max="100" id="pr_thigh" placeholder="opt." class="input-field mt-1" />
+            </div>
+            <div class="col-span-2 flex justify-end pt-1">
+              <button type="submit" class="btn-primary">Save Profile</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Frame-Based Healthy Weight Range Card (No BMI) -->
+        <div class="lg:col-span-6 card p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="font-bold text-base">Frame-Based Healthy Weight Range</h2>
+              <p class="text-xs" style="color: var(--text-muted);">Calculated using <strong>wrist-to-height frame size</strong> and Devine/Hamwi formulas — <em>no BMI used</em>.</p>
+            </div>
+            <span id="frameSizeBadge" class="text-xs font-bold px-2.5 py-1 rounded-full bg-slate-500/15">Set Profile</span>
+          </div>
+
+          <div id="weightRangeStatusBanner" class="hidden p-3 rounded-xl border text-xs font-semibold flex flex-wrap items-center justify-between gap-2"></div>
+          <div id="healthyWeightSummary" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="p-3.5 rounded-xl border" style="border-color: var(--border-color); background-color: var(--bg-primary);">
+              <div class="text-xs font-medium" style="color: var(--text-muted);">Suggested Healthy Range</div>
+              <div id="hwRangeVal" class="text-2xl font-bold mt-1 text-teal-600 dark:text-teal-400">—</div>
+              <div id="hwRangeSub" class="text-[11px] mt-0.5" style="color: var(--text-muted);">Enter height, gender &amp; wrist</div>
+            </div>
+            <div class="p-3.5 rounded-xl border" style="border-color: var(--border-color); background-color: var(--bg-primary);">
+              <div class="text-xs font-medium" style="color: var(--text-muted);">Latest Logged Weight</div>
+              <div id="latestWeightVal" class="text-2xl font-bold mt-1">—</div>
+              <div id="latestWeightDelta" class="text-[11px] mt-0.5" style="color: var(--text-muted);">No weight entries yet</div>
+            </div>
+          </div>
+
+          <div id="hwDetailNote" class="p-3.5 rounded-xl border text-xs leading-relaxed" style="border-color: var(--border-color); background-color: var(--bg-primary); color: var(--text-muted);">
+            Frame size uses your wrist circumference relative to height (MedlinePlus reference ranges for male and female). Your ideal weight midpoint uses the Devine/Hamwi average adjusted by −10% (small frame), 0% (medium frame), or +10% (large frame), with a ±5% healthy band. Ankle and neck measurements are tracked alongside wrist for overall frame and fluid-change monitoring.
+          </div>
+        </div>
+      </div>
+
+      <!-- Daily Weight & Measurements Form -->
+      <div class="card p-5 space-y-4">
+        <div>
+          <h2 class="font-bold text-base">Daily Weight &amp; Measurements Log</h2>
+          <p class="text-xs" style="color: var(--text-muted);">Track daily weight (kg) and optional wrist, ankle, and neck measurements to monitor unintentional weight loss or fluid shifts.</p>
+        </div>
+        <form onsubmit="saveWeightEntry(event)" class="grid grid-cols-2 md:grid-cols-6 gap-3">
+          <div>
+            <label class="text-xs font-medium">Date</label>
+            <input type="date" id="wt_date" required class="input-field mt-1" />
+          </div>
+          <div>
+            <label class="text-xs font-medium">Weight (kg)</label>
+            <input type="number" step="0.1" min="20" max="300" id="wt_kg" required placeholder="72.4" class="input-field mt-1" />
+          </div>
+          <div>
+            <label class="text-xs font-medium">Wrist (cm)</label>
+            <input type="number" step="0.1" id="wt_wrist" placeholder="opt." class="input-field mt-1" />
+          </div>
+          <div>
+            <label class="text-xs font-medium">Ankle (cm)</label>
+            <input type="number" step="0.1" id="wt_ankle" placeholder="opt." class="input-field mt-1" />
+          </div>
+          <div>
+            <label class="text-xs font-medium">Neck (cm)</label>
+            <input type="number" step="0.1" id="wt_neck" placeholder="opt." class="input-field mt-1" />
+          </div>
+          <div>
+            <label class="text-xs font-medium">Notes</label>
+            <input type="text" id="wt_notes" placeholder="e.g., Hydrea dose change" class="input-field mt-1" />
+          </div>
+          <div>
+            <label class="text-xs font-medium">Waist (cm)</label>
+            <input type="number" step="0.1" id="wt_waist" placeholder="opt." class="input-field mt-1" />
+          </div>
+          <div>
+            <label class="text-xs font-medium">Hip (cm)</label>
+            <input type="number" step="0.1" id="wt_hip" placeholder="opt." class="input-field mt-1" />
+          </div>
+          <div>
+            <label class="text-xs font-medium">Thigh (cm)</label>
+            <input type="number" step="0.1" id="wt_thigh" placeholder="opt." class="input-field mt-1" />
+          </div>
+          <div>
+            <label class="text-xs font-medium">Grip Strength (kg)</label>
+            <input type="number" step="0.1" id="wt_grip" placeholder="opt." class="input-field mt-1" />
+          </div>
+          <div>
+            <label class="text-xs font-medium">30s Sit-to-Stand (reps)</label>
+            <input type="number" step="1" id="wt_sts" placeholder="opt." class="input-field mt-1" />
+          </div>
+          <div>
+            <label class="text-xs font-medium">Appetite / Nausea</label>
+            <select id="wt_appetite" class="input-field mt-1">
+              <option value="">Not noted</option>
+              <option value="Normal appetite">Normal appetite</option>
+              <option value="Reduced appetite">Reduced appetite</option>
+              <option value="Early fullness">Early fullness</option>
+              <option value="Nausea / GI upset">Nausea / GI upset</option>
+            </select>
+          </div>
+          <div class="col-span-2 md:col-span-6 flex justify-end">
+            <button type="submit" class="btn-primary">Save Weight Entry</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Weight Trend Chart + Medication Correlation -->
+      <div class="card p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="font-bold text-base">Weight Trend &amp; Medication Timeline</h3>
+            <p class="text-xs" style="color: var(--text-muted);">Compares your daily weight against your frame-based healthy range. Vertical dashed markers indicate logged medication changes (<em>correlation only, not causation</em>).</p>
+          </div>
+          <div id="weightLossAlertBadge" class="hidden text-xs font-bold px-3 py-1 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400"></div>
+        </div>
+        <div class="h-72 w-full">
+          <canvas id="weightChart"></canvas>
+        </div>
+        <div id="medCorrelationPanel" class="p-3.5 rounded-xl border text-xs space-y-1.5" style="border-color: var(--border-color); background-color: var(--bg-primary);">
+          <div class="font-semibold">Medication Change Correlations (Observational)</div>
+          <div id="medCorrelationText" style="color: var(--text-muted);">Log weight entries and medications (under Supplements &amp; Logs) to see weight changes before and after dose changes.</div>
+        </div>
+      </div>
+
+      <!-- Weight History Table -->
+      <div class="card p-5 overflow-x-auto">
+        <h3 class="font-bold text-base mb-3">Weight History</h3>
+        <table>
+          <thead><tr><th>Date</th><th>Weight (kg)</th><th>vs Peak / First</th><th>Waist</th><th>Thigh</th><th>Grip / STS</th><th>Appetite &amp; Notes</th><th>Action</th></tr></thead>
+          <tbody id="weightTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- BODY MAP TAB -->
+    <section id="tab-bodymap" class="hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div class="lg:col-span-5 card p-5 flex flex-col items-center">
+          <div class="w-full flex flex-wrap items-center justify-between gap-2 mb-1">
+            <h2 class="font-bold text-base">Interactive Human Body Map</h2>
+            <span id="activeViewBadge" class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-teal-600/15 text-teal-600 dark:text-teal-400">System &amp; Organ View</span>
+          </div>
+          <p class="text-xs self-start mb-3" style="color: var(--text-muted);">Switch views or click any hotspot to inspect live metrics, target ranges, and physiological pathways.</p>
+
+          <!-- View Mode Switcher -->
+          <div class="w-full grid grid-cols-3 gap-1.5 mb-4 p-1 rounded-xl border" style="border-color: var(--border-color); background-color: var(--bg-primary);">
+            <button type="button" id="viewBtn-organs" onclick="setBodyViewMode('organs')" class="py-1.5 px-2 rounded-lg text-xs font-semibold bg-teal-600 text-white transition">Organs &amp; Labs</button>
+            <button type="button" id="viewBtn-iron" onclick="setBodyViewMode('iron')" class="py-1.5 px-2 rounded-lg text-xs font-semibold transition" style="color: var(--text-muted);">Iron &amp; Marrow</button>
+            <button type="button" id="viewBtn-oxygen" onclick="setBodyViewMode('oxygen')" class="py-1.5 px-2 rounded-lg text-xs font-semibold transition" style="color: var(--text-muted);">O₂ &amp; Circulation</button>
+          </div>
+          <!-- Anatomically Proportioned Interactive Body Map -->
+          <div class="w-full relative rounded-2xl overflow-hidden border p-3 flex items-center justify-center" style="border-color: var(--border-color); background: radial-gradient(circle at 50% 30%, rgba(20,184,166,0.10), rgba(15,23,42,0.04));">
+            <svg id="anatomicalBodySvg" viewBox="0 0 320 620" class="w-full max-w-[290px] h-auto select-none" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <linearGradient id="bodyFill" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0%" stop-color="#94a3b8" stop-opacity="0.18"/>
+                  <stop offset="50%" stop-color="#cbd5e1" stop-opacity="0.28"/>
+                  <stop offset="100%" stop-color="#94a3b8" stop-opacity="0.18"/>
+                </linearGradient>
+                <filter id="softGlow" x="-30%" y="-30%" width="160%" height="160%">
+                  <feGaussianBlur stdDeviation="3" result="blur"/>
+                  <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+                </filter>
+              </defs>
+
+              <!-- Human Silhouette (Anatomically proportioned ~7.5 heads tall) -->
+              <g id="body-silhouette" fill="url(#bodyFill)" stroke="rgba(100,116,139,0.55)" stroke-width="1.6" stroke-linejoin="round">
+                <!-- Head & Ears -->
+                <path d="M160,18 C139,18 128,34 128,58 C128,74 134,88 144,97 C149,101 154,104 160,104 C166,104 171,101 176,97 C186,88 192,74 192,58 C192,34 181,18 160,18 Z" />
+                <path d="M128,54 C124,54 123,60 124,66 C125,71 128,73 130,72" fill="none" />
+                <path d="M192,54 C196,54 197,60 196,66 C195,71 192,73 190,72" fill="none" />
+                <!-- Neck & Shoulders / Torso / Pelvis / Arms / Legs -->
+                <path d="
+                  M146,100 L145,121 C132,126 105,134 95,148
+                  C86,161 81,196 76,226 C72,252 63,286 58,312
+                  C55,326 48,334 45,342 C43,347 46,352 50,350 C53,348 56,342 59,336
+                  C62,340 62,354 65,356 C69,357 71,346 72,334
+                  C76,308 86,268 92,238 C98,208 103,182 108,166
+                  L109,192 C108,224 114,254 113,276 C112,294 102,316 101,340
+                  C100,368 104,406 106,442 C107,462 110,486 112,516
+                  C114,542 114,568 111,584 C108,596 98,602 96,608 C95,612 103,614 116,614
+                  C127,614 134,609 135,598 C136,580 135,552 138,522
+                  C141,490 143,466 144,444 C146,408 153,372 156,348
+                  L164,348 C167,372 174,408 176,444 C177,466 179,490 182,522
+                  C185,552 184,580 185,598 C186,609 193,614 204,614
+                  C217,614 225,612 224,608 C222,602 212,596 209,584
+                  C206,568 206,542 208,516 C210,486 213,462 214,442
+                  C216,406 220,368 219,340 C218,316 208,294 207,276
+                  C206,254 212,224 211,192 L212,166
+                  C217,182 222,208 228,238 C234,268 244,308 248,334
+                  C249,346 251,357 255,356 C258,354 258,340 261,336
+                  C264,342 267,348 270,350 C274,352 277,347 275,342
+                  C272,334 265,326 262,312 C257,286 248,252 244,226
+                  C239,196 234,161 225,148 C215,134 188,126 175,121 L174,100
+                " />
+                <!-- Subtle clavicles & sternal line -->
+                <path d="M114,142 Q137,138 158,144 M206,142 Q183,138 162,144" fill="none" stroke="rgba(100,116,139,0.28)" stroke-width="1.2" />
+              </g>
+
+              <!-- Subtle Skeletal Layer (Spine, Ribcage hints, Iliac Pelvis) -->
+              <g id="svg-skeleton" stroke="rgba(148,163,184,0.45)" fill="none" stroke-width="1.4" pointer-events="none">
+                <!-- Trachea -->
+                <line x1="160" y1="108" x2="160" y2="155" stroke-width="4" stroke="rgba(148,163,184,0.3)" />
+                <!-- Spine -->
+                <line x1="160" y1="145" x2="160" y2="322" stroke-width="5" stroke-dasharray="6 4" stroke="rgba(148,163,184,0.4)" />
+                <!-- Pelvis Iliac Crests -->
+                <path d="M124,296 C114,298 112,316 122,326 C132,335 148,334 156,326 C160,322 160,322 164,326 C172,334 188,335 198,326 C208,316 206,298 196,296 C186,294 176,304 160,304 C144,304 134,294 124,296 Z" fill="rgba(203,213,225,0.22)" stroke="rgba(148,163,184,0.55)" stroke-width="1.6" />
+              </g>
+
+              <!-- Vascular / Circulation Overlay (Shown in O2 & Circulation mode) -->
+              <g id="svg-vascular" class="hidden" pointer-events="none" opacity="0.85">
+                <path d="M160,152 L160,322 M160,185 L126,185 M160,185 L194,185 M160,312 L134,420 L126,560 M160,312 L186,420 L194,560" stroke="#ef4444" stroke-width="2.4" stroke-dasharray="5 3" fill="none" />
+                <path d="M153,152 L153,322 M153,312 L140,420 M153,312 L180,420" stroke="#3b82f6" stroke-width="2" stroke-dasharray="4 3" fill="none" />
+              </g>
+
+              <!-- Iron & Marrow Flux Overlay (Shown in Iron & Marrow mode) -->
+              <g id="svg-iron" class="hidden" pointer-events="none" opacity="0.9">
+                <path d="M160,306 C130,255 130,150 160,64" stroke="#f59e0b" stroke-width="2.8" stroke-dasharray="6 4" fill="none" />
+                <circle cx="160" cy="64" r="4.5" fill="#f59e0b" />
+                <circle cx="160" cy="306" r="4.5" fill="#f59e0b" />
+              </g>
+
+              <!-- INTERACTIVE ANATOMICAL ORGANS -->
+              <!-- Brain (Cerebral Hemispheres tucked inside cranium) -->
+              <g class="cursor-pointer transition-opacity hover:opacity-100" onclick="selectOrgan('brain')" opacity="0.92">
+                <path id="organ-brain" d="M160,26 C146,26 138,36 138,48 C138,57 143,62 152,62 C156,62 159,60 160,57 C161,60 164,62 168,62 C177,62 182,57 182,48 C182,36 174,26 160,26 Z" fill="#10b981" fill-opacity="0.72" stroke="#10b981" stroke-width="1.8" filter="url(#softGlow)" />
+                <line x1="160" y1="28" x2="160" y2="57" stroke="rgba(255,255,255,0.45)" stroke-width="1" />
+                <text x="206" y="46" font-size="10" font-weight="700" fill="currentColor">Brain</text>
+                <line x1="182" y1="43" x2="202" y2="43" stroke="currentColor" stroke-opacity="0.4" stroke-width="1" />
+              </g>
+
+              <!-- Thyroid (Butterfly gland on lower trachea) -->
+              <g class="cursor-pointer transition-opacity hover:opacity-100" onclick="selectOrgan('endocrine')" opacity="0.92">
+                <path id="organ-endocrine" d="M153,115 C149,115 148,124 152,128 C155,130 158,126 160,126 C162,126 165,130 168,128 C172,124 171,115 167,115 C163,115 162,121 160,121 C158,121 157,115 153,115 Z" fill="#10b981" fill-opacity="0.82" stroke="#10b981" stroke-width="1.5" />
+                <text x="206" y="124" font-size="10" font-weight="700" fill="currentColor">Thyroid</text>
+                <line x1="172" y1="121" x2="202" y2="121" stroke="currentColor" stroke-opacity="0.4" stroke-width="1" />
+              </g>
+
+              <!-- Lungs (Right & Left contoured thoracic lobes) -->
+              <g class="cursor-pointer transition-opacity hover:opacity-100" onclick="selectOrgan('lungs')" opacity="0.92">
+                <path id="organ-lungs-r" d="M154,154 C144,154 131,168 124,192 C120,208 121,223 128,224 C137,225 147,219 154,216 Z" fill="#10b981" fill-opacity="0.65" stroke="#10b981" stroke-width="1.8" />
+                <path id="organ-lungs-l" d="M166,154 C176,154 189,168 196,192 C200,208 199,223 192,224 C183,225 173,219 166,216 Z" fill="#10b981" fill-opacity="0.65" stroke="#10b981" stroke-width="1.8" />
+                <text x="58" y="196" font-size="10" font-weight="700" fill="currentColor">Lungs</text>
+                <line x1="89" y1="193" x2="122" y2="193" stroke="currentColor" stroke-opacity="0.4" stroke-width="1" />
+              </g>
+
+              <!-- Kidneys (Retroperitoneal bean shapes) -->
+              <g class="cursor-pointer transition-opacity hover:opacity-100" onclick="selectOrgan('kidneys')" opacity="0.92">
+                <path id="organ-kidneys-r" d="M136,246 C128,246 125,256 128,266 C130,273 136,276 141,274 C144,272 142,265 142,261 C142,255 144,246 136,246 Z" fill="#64748b" fill-opacity="0.72" stroke="#64748b" stroke-width="1.6" />
+                <path id="organ-kidneys-l" d="M184,242 C192,242 195,252 192,262 C190,269 184,272 179,270 C176,268 178,261 178,257 C178,251 176,242 184,242 Z" fill="#64748b" fill-opacity="0.72" stroke="#64748b" stroke-width="1.6" />
+                <text x="206" y="259" font-size="10" font-weight="700" fill="currentColor">Kidneys</text>
+                <line x1="194" y1="256" x2="203" y2="256" stroke="currentColor" stroke-opacity="0.4" stroke-width="1" />
+              </g>
+
+              <!-- Bone Marrow (Pelvic Iliac Marrow Core) -->
+              <g class="cursor-pointer transition-opacity hover:opacity-100" onclick="selectOrgan('marrow')" opacity="0.94">
+                <path id="organ-marrow" d="M134,306 C128,308 128,319 138,323 C147,326 156,321 160,321 C164,321 173,326 182,323 C192,319 192,308 186,306 C178,304 170,310 160,310 C150,310 142,304 134,306 Z" fill="#ef4444" fill-opacity="0.76" stroke="#ef4444" stroke-width="1.8" filter="url(#softGlow)" />
+                <text x="46" y="317" font-size="10" font-weight="700" fill="currentColor">Marrow</text>
+                <line x1="86" y1="314" x2="128" y2="314" stroke="currentColor" stroke-opacity="0.4" stroke-width="1" />
+              </g>
+            </svg>
+          </div>
+
+          <!-- Layer Toggle -->
+          <div class="w-full flex flex-wrap items-center justify-between gap-2 mt-3 text-xs">
+            <label class="flex items-center gap-2 cursor-pointer font-medium">
+              <input type="checkbox" id="skeletonToggle" checked onchange="applySvgLayerSettings()" class="accent-teal-600 rounded" />
+              <span>Show Spine &amp; Pelvic Bone Outline</span>
+            </label>
+          </div>
+          <div class="flex flex-wrap justify-center gap-3 mt-4 text-xs" style="color: var(--text-muted);">
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> In Range</span>
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span> Borderline</span>
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-red-500"></span> Alert</span>
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-slate-500"></span> No Data</span>
+          </div>
+        </div>
+
+        <!-- Organ Detail Panel -->
+        <div class="lg:col-span-7 space-y-4">
+          <div class="card p-5" id="organDetailPanel">
+            <h3 class="font-bold text-base">Select an organ or system on the body map</h3>
+            <p class="text-xs mt-1" style="color: var(--text-muted);">View live metrics linked to Brain/Dopamine, Lungs/SpO2, Kidneys, Bone Marrow/TSAT%, and Thyroid/Hormones.</p>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            <button onclick="selectOrgan('brain')" class="btn-secondary text-xs">Brain &amp; Mood</button>
+            <button onclick="selectOrgan('lungs')" class="btn-secondary text-xs">Lungs (SpO2 / Hct)</button>
+            <button onclick="selectOrgan('marrow')" class="btn-secondary text-xs">Bone Marrow (TSAT%)</button>
+            <button onclick="selectOrgan('kidneys')" class="btn-secondary text-xs">Kidneys (eGFR)</button>
+            <button onclick="selectOrgan('endocrine')" class="btn-secondary text-xs">Thyroid &amp; Hormones</button>
+          </div>
+
+          <div class="card p-5 space-y-3" id="pathwayInsightCard">
+            <div class="flex items-center justify-between gap-2">
+              <h3 class="font-bold text-sm" id="pathwayTitle">Physiological Cross-Check</h3>
+              <span class="text-[11px] font-medium" style="color: var(--text-muted);">Multi-system summary</span>
+            </div>
+            <p class="text-xs leading-relaxed" id="pathwaySummary" style="color: var(--text-muted);"></p>
+            <div id="pathwayMetricsRow" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- IRON & BRAIN (TSAT vs NEUROTRANSMITTERS) TAB -->
+    <section id="tab-ironbrain" class="hidden space-y-6">
+      <div class="p-4 rounded-xl border border-teal-500/30 bg-teal-500/10 flex items-start gap-3">
+        <div class="text-teal-600 dark:text-teal-400 font-bold text-lg">ℹ</div>
+        <div>
+          <h3 class="font-semibold text-sm text-teal-700 dark:text-teal-300">How to read this dashboard</h3>
+          <p class="text-xs mt-0.5 leading-relaxed" style="color: var(--text-primary);">
+            No standard blood test can directly split the exact percentage of iron going to your bone marrow versus your brain. This tab uses your latest <strong>TSAT (%)</strong>, <strong>Ferritin</strong>, and <strong>Hematocrit</strong> as a <em>visual proxy</em> alongside daily <strong>dopamine/serotonin proxy scores</strong> (motivation, focus, mood, sleep) to help you spot patterns for your hematologist.
+          </p>
+        </div>
+      </div>
+
+      <!-- TSAT Bone Marrow vs Brain Allocation Card -->
+      <div class="card p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="font-bold text-base">TSAT% Iron Flow: Bone Marrow Demand vs. Brain Reserve</h2>
+            <p class="text-xs" style="color: var(--text-muted);">Iron fuels red blood cell production first; when circulating TSAT drops below 20%, non-blood pathways (dopamine &amp; serotonin enzymes) often feel squeezed.</p>
+          </div>
+          <span id="ibStatusBadge" class="text-xs font-bold px-3 py-1 rounded-full bg-slate-500/15">No TSAT Logged</span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4" id="ibMetricCards"></div>
+
+        <!-- Visual Allocation Bar -->
+        <div class="space-y-2 pt-2">
+          <div class="flex justify-between text-xs font-medium">
+            <span class="text-red-500">Bone Marrow Priority (RBC / Hb Production)</span>
+            <span class="text-teal-600 dark:text-teal-400">Leftover Headroom for Brain &amp; Enzymes</span>
+          </div>
+          <div class="w-full h-7 rounded-xl overflow-hidden flex border" style="border-color: var(--border-color); background-color: var(--bg-primary);">
+            <div id="ibMarrowBar" class="h-full bg-red-500/80 transition-all duration-500 flex items-center justify-center text-[11px] font-bold text-white" style="width: 70%;">Marrow ~70%</div>
+            <div id="ibBrainBar" class="h-full bg-teal-500/80 transition-all duration-500 flex items-center justify-center text-[11px] font-bold text-white" style="width: 30%;">Brain Reserve</div>
+          </div>
+          <p id="ibAllocationNote" class="text-xs" style="color: var(--text-muted);"></p>
+        </div>
+      </div>
+
+      <!-- Daily Feel-Good Hormone Proxy Tracker -->
+      <div class="card p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="font-bold text-base">Daily "Feel-Good" Proxy Check-In (Dopamine &amp; Serotonin)</h2>
+            <p class="text-xs" style="color: var(--text-muted);"><strong>0 = Very Low / Struggling</strong> · <strong>10 = Thriving / Optimal</strong>. Track how your brain actually feels over time.</p>
+          </div>
+          <div class="flex gap-2">
+            <span class="px-2.5 py-1 rounded-lg bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 text-xs font-bold">Dopamine Avg: <span id="liveDopamine">5.0</span></span>
+            <span class="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-xs font-bold">Serotonin Avg: <span id="liveSerotonin">5.0</span></span>
+          </div>
+        </div>
+        <form onsubmit="saveMoodEntry(event)" class="space-y-4">
+          <div class="max-w-xs">
+            <label class="text-xs font-medium">Date</label>
+            <input type="date" id="m_date" required class="input-field mt-1" />
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="p-4 rounded-xl border space-y-3" style="border-color: var(--border-color); background-color: var(--bg-primary);">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">Dopamine Pathway (Drive &amp; Focus)</h3>
+              <div>
+                <div class="flex justify-between text-xs mb-1"><label>Motivation &amp; Drive</label><span id="mv_motivation" class="font-bold">5/10</span></div>
+                <input type="range" id="m_motivation" min="0" max="10" value="5" class="w-full accent-indigo-600" oninput="updateLiveMood()" />
+              </div>
+              <div>
+                <div class="flex justify-between text-xs mb-1"><label>Mental Clarity / Focus</label><span id="mv_clarity" class="font-bold">5/10</span></div>
+                <input type="range" id="m_clarity" min="0" max="10" value="5" class="w-full accent-indigo-600" oninput="updateLiveMood()" />
+              </div>
+              <div>
+                <div class="flex justify-between text-xs mb-1"><label>Physical Rest (No Restless Legs)</label><span id="mv_rls" class="font-bold">5/10</span></div>
+                <input type="range" id="m_rls" min="0" max="10" value="5" class="w-full accent-indigo-600" oninput="updateLiveMood()" />
+              </div>
+            </div>
+            <div class="p-4 rounded-xl border space-y-3" style="border-color: var(--border-color); background-color: var(--bg-primary);">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Serotonin Pathway (Mood &amp; Sleep)</h3>
+              <div>
+                <div class="flex justify-between text-xs mb-1"><label>Overall Mood &amp; Optimism</label><span id="mv_mood" class="font-bold">5/10</span></div>
+                <input type="range" id="m_mood" min="0" max="10" value="5" class="w-full accent-emerald-600" oninput="updateLiveMood()" />
+              </div>
+              <div>
+                <div class="flex justify-between text-xs mb-1"><label>Calm &amp; Stress Resilience</label><span id="mv_calm" class="font-bold">5/10</span></div>
+                <input type="range" id="m_calm" min="0" max="10" value="5" class="w-full accent-emerald-600" oninput="updateLiveMood()" />
+              </div>
+              <div>
+                <div class="flex justify-between text-xs mb-1"><label>Sleep Quality / Recovery</label><span id="mv_sleep" class="font-bold">5/10</span></div>
+                <input type="range" id="m_sleep" min="0" max="10" value="5" class="w-full accent-emerald-600" oninput="updateLiveMood()" />
+              </div>
+            </div>
+          </div>
+          <div class="flex justify-end">
+            <button type="submit" class="btn-primary">Save Feel-Good Check-In</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Trend Chart -->
+      <div class="card p-5 space-y-3">
+        <h3 class="font-bold text-base">Dopamine &amp; Serotonin Proxy Trend</h3>
+        <div class="h-64 w-full">
+          <canvas id="moodChart"></canvas>
+        </div>
+      </div>
+
+      <!-- History Table -->
+      <div class="card p-5 overflow-x-auto">
+        <h3 class="font-bold text-base mb-3">Feel-Good Check-In History</h3>
+        <table>
+          <thead><tr><th>Date</th><th>Dopamine Avg</th><th>Serotonin Avg</th><th>Motivation</th><th>Clarity</th><th>Mood</th><th>Action</th></tr></thead>
+          <tbody id="moodTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- BLOOD COUNTS TAB -->
+    <section id="tab-blood" class="hidden space-y-6">
+      <div class="card p-5">
+        <h2 class="font-bold text-base mb-4">Add Full Blood Count (FBC)</h2>
+        <form id="bloodForm" onsubmit="saveBlood(event)" class="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <div><label class="text-xs font-medium">Date</label><input type="date" id="b_date" required class="input-field mt-1" /></div>
+          <div><label class="text-xs font-medium">Hematocrit (% or L/L)</label><input type="number" step="0.001" id="b_hct" placeholder="43.6 or 0.436" class="input-field mt-1" /></div>
+          <div><label class="text-xs font-medium">Haemoglobin (g/dL)</label><input type="number" step="0.1" id="b_hb" placeholder="13.0" class="input-field mt-1" /></div>
+          <div><label class="text-xs font-medium">Platelets (×10⁹/L)</label><input type="number" step="1" id="b_platelets" placeholder="689" class="input-field mt-1" /></div>
+          <div><label class="text-xs font-medium">WBC (×10⁹/L)</label><input type="number" step="0.01" id="b_wbc" placeholder="9.19" class="input-field mt-1" /></div>
+          <div><label class="text-xs font-medium">RBC (×10¹²/L)</label><input type="number" step="0.01" id="b_rbc" placeholder="6.55" class="input-field mt-1" /></div>
+          <div><label class="text-xs font-medium">MCV (fL)</label><input type="number" step="0.1" id="b_mcv" placeholder="66.6" class="input-field mt-1" /></div>
+          <div><label class="text-xs font-medium">RDW (%)</label><input type="number" step="0.1" id="b_rdw" placeholder="18.7" class="input-field mt-1" /></div>
+          <div class="col-span-2 md:col-span-4 flex justify-end mt-2">
+            <button type="submit" class="btn-primary">Save FBC Entry</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card p-5 overflow-x-auto">
+        <h3 class="font-bold text-base mb-3">FBC History</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th><th>Hct (%)</th><th>Hb (g/dL)</th><th>Platelets</th><th>WBC</th><th>RBC</th><th>MCV</th><th>RDW</th><th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="bloodTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- INDEPENDENT PANELS TAB -->
+    <section id="tab-panels" class="hidden space-y-6">
+      <div class="card p-5">
+        <h2 class="font-bold text-base mb-1">Add Independent Blood Panel</h2>
+        <p class="text-xs mb-4" style="color: var(--text-muted);">Track Iron Studies, Vitamins (B12, Folate, D), Thyroid (TSH, FT4, FT3), and Morning Hormone Panel.</p>
+        <form id="panelForm" onsubmit="savePanel(event)" class="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <div><label class="text-xs font-medium">Date</label><input type="date" id="p_date" required class="input-field mt-1" /></div>
+          <div><label class="text-xs font-medium">Ferritin (ng/mL)</label><input type="number" step="0.1" id="p_ferritin" class="input-field mt-1" /></div>
+          <div><label class="text-xs font-medium">TSAT (%)</label><input type="number" step="0.1" id="p_tsat" class="input-field mt-1" /></div>
+          <div><label class="text-xs font-medium">Vitamin B12 (ng/L)</label><input type="number" step="1" id="p_b12" class="input-field mt-1" /></div>
+          <div><label class="text-xs font-medium">Folate (ng/mL)</label><input type="number" step="0.1" id="p_folate" class="input-field mt-1" /></div>
+          <div><label class="text-xs font-medium">Vitamin D (nmol/L)</label><input type="number" step="0.1" id="p_vitd" class="input-field mt-1" /></div>
+          <div><label class="text-xs font-medium">TSH (mIU/L)</label><input type="number" step="0.01" id="p_tsh" class="input-field mt-1" /></div>
+          <div><label class="text-xs font-medium">Free T4 (pmol/L)</label><input type="number" step="0.1" id="p_ft4" class="input-field mt-1" /></div>
+          <div><label class="text-xs font-medium">Free T3 (pmol/L)</label><input type="number" step="0.1" id="p_ft3" class="input-field mt-1" /></div>
+          <div><label class="text-xs font-medium">Total T (nmol/L)</label><input type="number" step="0.1" id="p_tt" class="input-field mt-1" /></div>
+          <div><label class="text-xs font-medium">Free T (pmol/L)</label><input type="number" step="0.1" id="p_ft" class="input-field mt-1" /></div>
+          <div><label class="text-xs font-medium">SHBG (nmol/L)</label><input type="number" step="0.1" id="p_shbg" class="input-field mt-1" /></div>
+          <div><label class="text-xs font-medium">eGFR (mL/min/1.73m²)</label><input type="number" step="1" id="p_egfr" placeholder="90" class="input-field mt-1" /></div>
+          <div><label class="text-xs font-medium">Creatinine (µmol/L)</label><input type="number" step="1" id="p_creatinine" placeholder="80" class="input-field mt-1" /></div>
+          <div><label class="text-xs font-medium">Uric Acid (µmol/L)</label><input type="number" step="1" id="p_uricacid" placeholder="320" class="input-field mt-1" /></div>
+          <div class="col-span-2 md:col-span-4 flex justify-end mt-2">
+            <button type="submit" class="btn-primary">Save Panel Entry</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card p-5 overflow-x-auto">
+        <h3 class="font-bold text-base mb-3">Independent Panel History</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th><th>Ferritin</th><th>TSAT %</th><th>B12</th><th>Folate</th><th>Vit D</th><th>TSH / FT4 / FT3</th><th>Total T</th><th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="panelTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- SYMPTOMS TAB -->
+    <section id="tab-symptoms" class="hidden space-y-6">
+      <div class="card p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div>
+            <h2 class="font-bold text-base">Daily Symptoms (MPN-10 Questionnaire)</h2>
+            <p class="text-xs" style="color: var(--text-muted);"><strong>0 = Good (None)</strong> · <strong>10 = Bad (Worst imaginable)</strong>. Total Symptom Score (TSS) updates automatically.</p>
+          </div>
+          <div class="px-3 py-1.5 rounded-xl bg-teal-600/15 text-teal-600 dark:text-teal-400 font-bold text-sm">
+            Live TSS: <span id="liveTSS">0</span> / 100
+          </div>
+        </div>
+        <form onsubmit="saveSymptom(event)" class="space-y-4">
+          <div class="max-w-xs">
+            <label class="text-xs font-medium">Date</label>
+            <input type="date" id="s_date" required class="input-field mt-1" />
+          </div>
+          <div id="symptomSliders" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+          <div class="flex justify-end">
+            <button type="submit" class="btn-primary">Save Daily Symptoms</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Today's Face Grid -->
+      <div class="card p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="font-bold text-base">Today's Symptom Faces</h3>
+            <p class="text-xs" style="color: var(--text-muted);">0 = Good (None) · 10 = Bad (Worst) — Green 😊 (0–3 Good/Mild) · Orange 😐 (4–6 Moderate) · Red 😟 (7–10 Bad/Severe)</p>
+          </div>
+          <div id="overallMoodBadge" class="text-sm font-bold px-3 py-1.5 rounded-xl bg-slate-500/10">No entry yet</div>
+        </div>
+        <div id="symptomFaceGrid" class="grid grid-cols-2 sm:grid-cols-5 gap-3"></div>
+      </div>
+
+      <!-- Symptom TSS History Bar Chart -->
+      <div class="card p-5 space-y-3">
+        <h3 class="font-bold text-base">Total Symptom Score (TSS) Over Time</h3>
+        <p class="text-xs" style="color: var(--text-muted);">Bars are colored green (0–25), orange (26–50), or red (&gt;50) with the matching mood face above each day.</p>
+        <div class="h-64 w-full">
+          <canvas id="symptomChart"></canvas>
+        </div>
+      </div>
+
+      <div class="card p-5 overflow-x-auto">
+        <h3 class="font-bold text-base mb-3">Symptom History</h3>
+        <table>
+          <thead><tr><th>Date</th><th>TSS (/100)</th><th>Fatigue</th><th>Brain Fog</th><th>Itching</th><th>Night Sweats</th><th>Action</th></tr></thead>
+          <tbody id="symptomTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- AMAZFIT WATCH TAB -->
+    <section id="tab-watch" class="hidden space-y-6">
+      <div class="card p-5">
+        <h2 class="font-bold text-base mb-1">Amazfit / Zepp Daily Watch Metrics</h2>
+        <p class="text-xs mb-4" style="color: var(--text-muted);">Log key daily summaries from your Zepp app to compare sleep, resting HR, and stress against PV fatigue.</p>
+        <form onsubmit="saveWatch(event)" class="grid grid-cols-2 md:grid-cols-3 gap-3">
+          <div><label class="text-xs font-medium">Date</label><input type="date" id="w_date" required class="input-field mt-1" /></div>
+          <div><label class="text-xs font-medium">Sleep Score</label><input type="number" id="w_sleepScore" placeholder="72" class="input-field mt-1" /></div>
+          <div><label class="text-xs font-medium">Sleep Duration (hrs)</label><input type="number" step="0.1" id="w_sleepHrs" placeholder="6.8" class="input-field mt-1" /></div>
+          <div><label class="text-xs font-medium">Resting HR (bpm)</label><input type="number" id="w_rhr" placeholder="62" class="input-field mt-1" /></div>
+          <div><label class="text-xs font-medium">Avg Stress (1–100)</label><input type="number" id="w_stress" placeholder="38" class="input-field mt-1" /></div>
+          <div><label class="text-xs font-medium">Steps</label><input type="number" id="w_steps" placeholder="6500" class="input-field mt-1" /></div>
+          <div><label class="text-xs font-medium">SpO2 (%)</label><input type="number" step="0.1" id="w_spo2" placeholder="97" class="input-field mt-1" /></div>
+          <div class="col-span-2 md:col-span-3 flex justify-end mt-2">
+            <button type="submit" class="btn-primary">Save Watch Entry</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="font-bold text-base">Daily Watch Metrics</h3>
+            <p class="text-xs" style="color: var(--text-muted);" id="watchTilesSubtitle">Select a logged date or view your latest watch summary.</p>
+          </div>
+          <div class="flex items-center gap-2 text-xs">
+            <span class="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-semibold">Logged</span>
+            <span class="px-2.5 py-1 rounded-full bg-slate-500/15 font-medium" style="color: var(--text-muted);">Not logged</span>
+          </div>
+        </div>
+        <div id="watchTilesGrid" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3"></div>
+      </div>
+
+      <div class="card p-5 overflow-x-auto">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h3 class="font-bold text-base">Watch History</h3>
+          <span class="text-xs" style="color: var(--text-muted);">Dates shown in <strong>dd/mm/yyyy</strong> · Blank values mean not logged for that day</span>
+        </div>
+        <table>
+          <thead><tr><th>Date (dd/mm/yyyy)</th><th>Sleep Score</th><th>Sleep Hrs</th><th>RHR</th><th>SpO2 %</th><th>Stress</th><th>Steps</th><th>Action</th></tr></thead>
+          <tbody id="watchTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- RISK EVENTS TAB -->
+    <section id="tab-risks" class="hidden space-y-6">
+      <div class="card p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="font-bold text-base">Log Clinical Risk Events</h2>
+            <p class="text-xs" style="color: var(--text-muted);">Track migraines (including hemiplegic migraines), clots, TIAs, bleeding events, or other PV-related events and their dates.</p>
+          </div>
+          <button type="button" onclick="prefill2023Migraine()" class="btn-secondary text-xs">Quick-fill 2023 Hemiplegic Migraine</button>
+        </div>
+        <form id="riskForm" onsubmit="saveRiskEvent(event)" class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div>
+            <label class="text-xs font-medium">Date Occurred</label>
+            <input type="date" id="r_date" required class="input-field mt-1" />
+          </div>
+          <div>
+            <label class="text-xs font-medium">Event Type</label>
+            <select id="r_type" class="input-field mt-1" required>
+              <option value="Migraine (General / Aura)">Migraine (General / Aura)</option>
+              <option value="Hemiplegic Migraine">Hemiplegic Migraine</option>
+              <option value="Blood Clot (DVT / PE)">Blood Clot (DVT / PE)</option>
+              <option value="TIA / Mini-Stroke">TIA / Mini-Stroke</option>
+              <option value="Stroke">Stroke</option>
+              <option value="Bleeding / Bruising Event">Bleeding / Bruising Event</option>
+              <option value="Erythromelalgia">Erythromelalgia (Burning Hands/Feet)</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+          <div>
+            <label class="text-xs font-medium">Severity</label>
+            <select id="r_severity" class="input-field mt-1">
+              <option value="Mild">Mild</option>
+              <option value="Moderate" selected>Moderate</option>
+              <option value="Severe / Hospital">Severe / Hospital</option>
+            </select>
+          </div>
+          <div class="md:col-span-3">
+            <label class="text-xs font-medium">Notes / Symptoms / Action Taken</label>
+            <textarea id="r_notes" rows="2" class="input-field mt-1" placeholder="e.g., aura, weakness, duration, medication taken, A&E visit..."></textarea>
+          </div>
+          <div class="md:col-span-3 flex justify-end">
+            <button type="submit" class="btn-primary">Save Risk Event</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card p-5 overflow-x-auto">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h3 class="font-bold text-base">Risk Event History</h3>
+          <span id="riskCountBadge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-500/15">0 logged</span>
+        </div>
+        <table>
+          <thead><tr><th>Date</th><th>Event Type</th><th>Severity</th><th>Notes</th><th>Action</th></tr></thead>
+          <tbody id="riskTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- NUTRITION & MEALS TAB -->
+    <section id="tab-nutrition" class="hidden space-y-6">
+      <!-- Daily Totals KPIs -->
+      <div class="grid grid-cols-2 md:grid-cols-5 gap-4" id="nutritionKpiGrid"></div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- AI Camera / Photo Meal Estimator -->
+        <div class="lg:col-span-6 card p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="font-bold text-base">AI Meal Photo Estimator (Camera)</h2>
+              <p class="text-xs" style="color: var(--text-muted);">Snap or upload a meal photo. Uses on-device visual cues (portion/plate heuristics) + optional AI/Gemini JSON paste to draft calories &amp; protein for your review.</p>
+            </div>
+            <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-teal-600/15 text-teal-600 dark:text-teal-400">Draft → Confirm</span>
+          </div>
+
+          <div class="space-y-3">
+            <input type="file" id="mealPhotoInput" accept="image/*" capture="environment" onchange="handleMealPhoto(event)" class="text-xs" />
+            <div id="mealPhotoPreviewWrap" class="hidden relative rounded-xl overflow-hidden border" style="border-color: var(--border-color);">
+              <img id="mealPhotoPreview" alt="Meal preview" class="w-full max-h-56 object-cover" />
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="text-xs font-medium">Meal Type</label>
+                <select id="meal_type" class="input-field mt-1">
+                  <option value="Breakfast">Breakfast</option>
+                  <option value="Lunch">Lunch</option>
+                  <option value="Dinner" selected>Dinner</option>
+                  <option value="Snack / Shake">Snack / Shake</option>
+                </select>
+              </div>
+              <div>
+                <label class="text-xs font-medium">Portion Scale</label>
+                <select id="meal_portion" class="input-field mt-1" onchange="recalcPhotoEstimate()">
+                  <option value="0.75">Small (0.75×)</option>
+                  <option value="1" selected>Standard (1.0×)</option>
+                  <option value="1.35">Large (1.35×)</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label class="text-xs font-medium">Quick Description / Ingredients (helps AI estimate)</label>
+              <input type="text" id="meal_desc" placeholder="e.g., 2 eggs, sourdough toast, salmon, steamed broccoli" class="input-field mt-1" oninput="recalcPhotoEstimate()" />
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" onclick="estimateMealFromText()" class="btn-secondary text-xs">Estimate from Photo &amp; Text</button>
+              <button type="button" onclick="copyMealPromptForAI()" class="btn-secondary text-xs">Copy AI Prompt</button>
+            </div>
+            <details class="text-xs">
+              <summary class="cursor-pointer font-medium" style="color: var(--text-muted);">Paste AI / Vision JSON estimate (optional)</summary>
+              <textarea id="meal_ai_json" rows="2" class="input-field mt-1.5 font-mono text-[11px]" placeholder='{"name":"Salmon & rice","calories":620,"proteinG":44,"carbsG":58,"fatG":21,"fiberG":6}' oninput="applyMealAIJson()"></textarea>
+            </details>
+          </div>
+        </div>
+
+        <!-- Confirm & Save Meal Form -->
+        <div class="lg:col-span-6 card p-5 space-y-4">
+          <div>
+            <h2 class="font-bold text-base">Confirm &amp; Log Meal</h2>
+            <p class="text-xs" style="color: var(--text-muted);">Always review AI estimates before saving—especially protein &amp; calories when tracking muscle loss.</p>
+          </div>
+          <form onsubmit="saveMealEntry(event)" class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="text-xs font-medium">Date</label>
+              <input type="date" id="meal_date" required class="input-field mt-1" />
+            </div>
+            <div>
+              <label class="text-xs font-medium">Meal Name</label>
+              <input type="text" id="meal_name" required placeholder="e.g., Salmon & potatoes" class="input-field mt-1" />
+            </div>
+            <div>
+              <label class="text-xs font-medium">Calories (kcal)</label>
+              <input type="number" step="1" min="0" id="meal_kcal" required placeholder="550" class="input-field mt-1" />
+            </div>
+            <div>
+              <label class="text-xs font-medium">Protein (g) · Muscle key</label>
+              <input type="number" step="0.1" min="0" id="meal_protein" required placeholder="38" class="input-field mt-1" />
+            </div>
+            <div>
+              <label class="text-xs font-medium">Carbs (g)</label>
+              <input type="number" step="0.1" min="0" id="meal_carbs" placeholder="45" class="input-field mt-1" />
+            </div>
+            <div>
+              <label class="text-xs font-medium">Fat (g)</label>
+              <input type="number" step="0.1" min="0" id="meal_fat" placeholder="18" class="input-field mt-1" />
+            </div>
+            <div>
+              <label class="text-xs font-medium">Fiber (g)</label>
+              <input type="number" step="0.1" min="0" id="meal_fiber" placeholder="6" class="input-field mt-1" />
+            </div>
+            <div>
+              <label class="text-xs font-medium">Confidence</label>
+              <select id="meal_source" class="input-field mt-1">
+                <option value="AI Photo Draft (Reviewed)">AI Photo Draft (Reviewed)</option>
+                <option value="Manual / Label">Manual / Label</option>
+                <option value="Rough Estimate">Rough Estimate</option>
+              </select>
+            </div>
+            <div class="col-span-2 flex justify-end">
+              <button type="submit" class="btn-primary">Save Meal Entry</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <!-- Meal History Table -->
+      <div class="card p-5 overflow-x-auto">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h3 class="font-bold text-base">Meal &amp; Macro Log</h3>
+          <span id="mealCountBadge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-500/15">0 logged</span>
+        </div>
+        <table>
+          <thead><tr><th>Date</th><th>Meal</th><th>Calories</th><th>Protein</th><th>Carbs / Fat</th><th>Source</th><th>Action</th></tr></thead>
+          <tbody id="mealTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- LIFESTYLE TAB -->
+    <section id="tab-lifestyle" class="hidden space-y-6">
+      <div class="card p-5">
+        <h2 class="font-bold text-base mb-3">Supplements, Nutrition &amp; Exercise Log</h2>
+        <form onsubmit="saveLifestyle(event)" class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div><label class="text-xs font-medium">Date</label><input type="date" id="l_date" required class="input-field mt-1" /></div>
+          <div>
+            <label class="text-xs font-medium">Daily Hydration</label>
+            <div class="flex gap-2 mt-1">
+              <input type="number" step="any" min="0" id="l_hydration_val" placeholder="8" class="input-field flex-1" oninput="updateHydrationPreview()" />
+              <select id="l_hydration_unit" class="input-field !w-36" onchange="updateHydrationPreview()">
+                <option value="glasses">Glasses (250 mL)</option>
+                <option value="ml">Millilitres (mL)</option>
+              </select>
+            </div>
+            <div class="flex items-center justify-between mt-1.5">
+              <span id="hydrationPreview" class="text-[11px]" style="color: var(--text-muted);">= 0 mL (0.0 L)</span>
+              <div class="flex gap-1">
+                <button type="button" onclick="quickAddHydration(1, 'glasses')" class="text-[11px] px-2 py-0.5 rounded-md border hover:bg-teal-500/10" style="border-color: var(--border-color);">+1 Glass</button>
+                <button type="button" onclick="quickAddHydration(250, 'ml')" class="text-[11px] px-2 py-0.5 rounded-md border hover:bg-teal-500/10" style="border-color: var(--border-color);">+250 mL</button>
+              </div>
+            </div>
+          </div>
+          <div><label class="text-xs font-medium">Supplements Taken</label><input type="text" id="l_supps" placeholder="Vit D3, B12, Folate..." class="input-field mt-1" /></div>
+          <div><label class="text-xs font-medium">Exercise / Activity</label><input type="text" id="l_exercise" placeholder="30 min walk" class="input-field mt-1" /></div>
+          <div class="md:col-span-2"><label class="text-xs font-medium">Nutrition &amp; Notes</label><textarea id="l_notes" rows="2" class="input-field mt-1" placeholder="Meals, energy levels, hydration notes..."></textarea></div>
+          <div class="md:col-span-2 flex justify-end">
+            <button type="submit" class="btn-primary">Save Daily Log</button>
+          </div>
+        </form>
+      </div>
+      <div class="card p-5 overflow-x-auto">
+        <h3 class="font-bold text-base mb-3">Lifestyle History</h3>
+        <table>
+          <thead><tr><th>Date</th><th>Hydration</th><th>Supplements</th><th>Exercise</th><th>Notes</th><th>Action</th></tr></thead>
+          <tbody id="lifestyleTableBody"></tbody>
+        </table>
+      </div>
+
+      <!-- MEDICATIONS PANEL (Separate panel under Supplements & Logs) -->
+      <div class="card p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="font-bold text-base">PV Medications &amp; Dosages</h2>
+            <p class="text-xs" style="color: var(--text-muted);">Log your prescribed PV treatments, doses, and frequency—including Hydrea, Clopidogrel, Interferons, Jakavi, and standard therapies.</p>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            <button type="button" onclick="quickFillMed('Hydrea (Hydroxycarbamide)', '500', 'mg', 'Daily')" class="btn-secondary text-xs">+ Hydrea</button>
+            <button type="button" onclick="quickFillMed('Clopidogrel (Plavix)', '75', 'mg', 'Daily')" class="btn-secondary text-xs">+ Clopidogrel</button>
+          </div>
+        </div>
+        <form id="medForm" onsubmit="saveMedication(event)" class="grid grid-cols-1 md:grid-cols-4 gap-3">
+          <div>
+            <label class="text-xs font-medium">Date Logged / Started</label>
+            <input type="date" id="med_date" required class="input-field mt-1" />
+          </div>
+          <div class="md:col-span-2">
+            <label class="text-xs font-medium">Medication</label>
+            <select id="med_name" class="input-field mt-1" onchange="toggleCustomMed()" required>
+              <optgroup label="Current / Common Regimen">
+                <option value="Hydrea (Hydroxycarbamide)">Hydrea (Hydroxycarbamide / Hydroxyurea)</option>
+                <option value="Clopidogrel (Plavix)">Clopidogrel (Plavix)</option>
+                <option value="Aspirin (Low-Dose)">Aspirin (Low-Dose)</option>
+              </optgroup>
+              <optgroup label="Interferons (Commercial Names)">
+                <option value="Besremi (Ropeginterferon alfa-2b)">Besremi (Ropeginterferon alfa-2b)</option>
+                <option value="Pegasys (Peginterferon alfa-2a)">Pegasys (Peginterferon alfa-2a)</option>
+                <option value="Intron A (Interferon alfa-2b)">Intron A (Interferon alfa-2b)</option>
+              </optgroup>
+              <optgroup label="JAK Inhibitors">
+                <option value="Jakavi (Ruxolitinib)">Jakavi (Ruxolitinib)</option>
+              </optgroup>
+              <optgroup label="Other Standard PV / MPN Treatments">
+                <option value="Xagrid (Anagrelide)">Xagrid (Anagrelide)</option>
+                <option value="Myleran (Busulfan)">Myleran (Busulfan)</option>
+                <option value="Venesection / Phlebotomy">Venesection / Phlebotomy (Procedure)</option>
+                <option value="Other">Other (Custom)</option>
+              </optgroup>
+            </select>
+            <input type="text" id="med_custom" placeholder="Enter medication name" class="input-field mt-2 hidden" />
+          </div>
+          <div>
+            <label class="text-xs font-medium">Frequency</label>
+            <select id="med_freq" class="input-field mt-1">
+              <option value="Daily">Daily</option>
+              <option value="Twice Daily">Twice Daily</option>
+              <option value="Every Other Day">Every Other Day</option>
+              <option value="Weekly">Weekly</option>
+              <option value="Every 2 Weeks">Every 2 Weeks</option>
+              <option value="Every 3 Weeks">Every 3 Weeks</option>
+              <option value="Monthly">Monthly</option>
+              <option value="As Needed">As Needed</option>
+            </select>
+          </div>
+          <div>
+            <label class="text-xs font-medium">Dose / Amount</label>
+            <input type="number" step="any" min="0" id="med_dose" placeholder="500" class="input-field mt-1" />
+          </div>
+          <div>
+            <label class="text-xs font-medium">Unit</label>
+            <select id="med_unit" class="input-field mt-1">
+              <option value="mg">mg</option>
+              <option value="mcg">mcg</option>
+              <option value="g">g</option>
+              <option value="capsule(s)">capsule(s)</option>
+              <option value="tablet(s)">tablet(s)</option>
+              <option value="syringe / pen">syringe / pen</option>
+              <option value="mL">mL</option>
+            </select>
+          </div>
+          <div class="md:col-span-2">
+            <label class="text-xs font-medium">Notes (Side effects, time of day, dose change)</label>
+            <input type="text" id="med_notes" placeholder="e.g., taken in evening with water..." class="input-field mt-1" />
+          </div>
+          <div class="md:col-span-4 flex justify-end">
+            <button type="submit" class="btn-primary">Save Medication</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card p-5 overflow-x-auto">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h3 class="font-bold text-base">Medication Log</h3>
+          <span id="medCountBadge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-500/15">0 logged</span>
+        </div>
+        <table>
+          <thead><tr><th>Date</th><th>Medication</th><th>Dose</th><th>Frequency</th><th>Notes</th><th>Action</th></tr></thead>
+          <tbody id="medTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- IMPORT / EXPORT TAB -->
+    <section id="tab-import" class="hidden space-y-6">
+      <div class="card p-5 space-y-4">
+        <h2 class="font-bold text-base">Import Blood Counts (CSV)</h2>
+        <p class="text-xs" style="color: var(--text-muted);">Columns: <code>date,hct,hb,platelets,wbc,rbc,mcv,rdw</code> (Hct in % or L/L is auto-normalized to %).</p>
+        <input type="file" accept=".csv" onchange="importBloodCSV(event)" class="text-sm" />
+        <div class="flex flex-wrap gap-2 pt-2">
+          <button onclick="downloadCSVTemplate()" class="btn-secondary">Download FBC CSV Template</button>
+          <button onclick="exportAllJSON()" class="btn-primary">Export Full Backup (JSON)</button>
+          <button onclick="clearAllData()" class="btn-secondary text-red-500 border-red-500/40">Reset All Data</button>
+        </div>
+      </div>
+
+      <div class="card p-5 space-y-4">
+        <div>
+          <h2 class="font-bold text-base">Import Watch / Zepp / Health Connect (CSV or .DB)</h2>
+          <p class="text-xs mt-0.5" style="color: var(--text-muted);">
+            Extract your <code>Health Connect.zip</code> from Google Drive and select either the <code>.db</code> SQLite database directly or a <code>.csv</code>. The .DB parser runs 100% locally via SQL.js, inspects tables, and maps sleep, heart rate/RHR, SpO2, and steps into the Amazfit Watch tab.
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+          <input type="file" accept=".csv,.db,.sqlite,.sqlite3" onchange="importWatchFile(event)" class="text-sm" />
+        </div>
+        <div id="dbInspectPanel" class="hidden p-3.5 rounded-xl border space-y-2 text-xs" style="border-color: var(--border-color); background-color: var(--bg-primary);">
+          <div class="font-semibold" id="dbInspectTitle">Database Tables Found</div>
+          <div id="dbInspectBody" style="color: var(--text-muted);"></div>
+        </div>
+        <div class="flex flex-wrap gap-2 pt-1">
+          <button onclick="downloadWatchCSVTemplate()" class="btn-secondary">Download Watch CSV Template</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- SUPABASE CLOUD SYNC MODAL -->
+    <div id="supabaseModal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+      <div class="card w-full max-w-lg p-6 space-y-4">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="font-bold text-base">Supabase Cloud Sync</h2>
+            <p class="text-xs" style="color: var(--text-muted);">Sync your local tracker with Postgres + Auth. Keys stay in this browser's localStorage.</p>
+          </div>
+          <button onclick="closeSupabaseModal()" class="btn-secondary text-xs !px-2.5 !py-1">Close</button>
+        </div>
+
+        <div class="space-y-2.5">
+          <div>
+            <label class="text-xs font-medium">Supabase Project URL</label>
+            <input type="url" id="sb_url" placeholder="https://xxxx.supabase.co" class="input-field mt-1" />
+          </div>
+          <div>
+            <label class="text-xs font-medium">Publishable / Anon Key</label>
+            <input type="password" id="sb_key" placeholder="sb_publishable_... or eyJ..." class="input-field mt-1" />
+          </div>
+          <div class="flex flex-wrap gap-2 pt-1">
+            <button type="button" onclick="saveSupabaseConfig()" class="btn-primary text-xs">Save &amp; Connect</button>
+            <button type="button" onclick="clearSupabaseConfig()" class="btn-secondary text-xs text-red-500">Disconnect</button>
+          </div>
+        </div>
+
+        <hr style="border-color: var(--border-color);" />
+
+        <div id="sbAuthBox" class="space-y-2.5">
+          <div class="text-xs font-semibold">Account Sign-In (Email &amp; Password — works on local files)</div>
+          <div id="sbSignedOutRow" class="space-y-2">
+            <input type="email" id="sb_email" placeholder="you@example.com" class="input-field" />
+            <input type="password" id="sb_password" placeholder="Password (min 6 chars)" class="input-field" />
+            <div class="flex flex-wrap gap-2">
+              <button type="button" onclick="signInWithSupabasePassword()" class="btn-primary text-xs">Sign In</button>
+              <button type="button" onclick="signUpWithSupabasePassword()" class="btn-secondary text-xs">Create Account</button>
+              <button type="button" onclick="sendSupabaseMagicLink()" class="btn-secondary text-xs">Send Magic Link</button>
+            </div>
+          </div>
+          <div id="sbSignedInRow" class="hidden flex items-center justify-between gap-2 text-xs p-2.5 rounded-lg border" style="border-color: var(--border-color);">
+            <span>Signed in as <strong id="sbUserEmail">—</strong></span>
+            <button type="button" onclick="signOutSupabase()" class="text-red-500 hover:underline">Sign out</button>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <button type="button" onclick="pullFromSupabase()" class="btn-secondary text-xs">Pull Cloud → Local</button>
+          <button type="button" onclick="pushToSupabase()" class="btn-primary text-xs">Push Local → Cloud</button>
+        </div>
+
+        <details class="text-xs">
+          <summary class="cursor-pointer font-semibold" style="color: var(--text-muted);">SQL Schema (run in Supabase SQL Editor)</summary>
+          <pre id="sbSqlSchema" class="mt-2 p-3 rounded-lg overflow-x-auto text-[11px] font-mono border" style="border-color: var(--border-color); background: var(--bg-primary);">create table if not exists public.pv_tracker_state (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  state_json jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+alter table public.pv_tracker_state enable row level security;
+create policy "Users manage own tracker state"
+  on public.pv_tracker_state for all
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);</pre>
+        </details>
+      </div>
+    </div>
+
+  </main>
+
+  <script>
+    const STORAGE_KEY = 'pv_tracker_data_v2';
+    const MPN_SYMPTOMS = [
+      { id: 'fatigue', label: 'Fatigue' },
+      { id: 'earlySatiety', label: 'Early Satiety' },
+      { id: 'abdominal', label: 'Abdominal Discomfort' },
+      { id: 'inactivity', label: 'Inactivity' },
+      { id: 'brainFog', label: 'Concentration / Brain Fog' },
+      { id: 'nightSweats', label: 'Night Sweats' },
+      { id: 'itching', label: 'Itching (Pruritus)' },
+      { id: 'bonePain', label: 'Bone Pain' },
+      { id: 'fever', label: 'Fever' },
+      { id: 'weightLoss', label: 'Unintentional Weight Loss' }
+    ];
+
+    const METRIC_THRESHOLDS = {
+      hct:       { label: 'Hematocrit',   unit: '%',       pvRule: true, rangeText: 'Target: < 45% (0.45)', threshold: 45, thresholdLabel: 'PV Upper Limit: 45% (0.45)', maxSuggested: 48 },
+      hb:        { label: 'Haemoglobin',  unit: 'g/dL',    greenMin: 13.0, greenMax: 16.5, orangeMin: 12.0, orangeMax: 17.0, rangeText: 'Range: 13.0 – 16.5 g/dL', threshold: 16.5, thresholdLabel: 'Upper Limit: 16.5 g/dL', thresholdLow: 13.0, thresholdLowLabel: 'Lower Limit: 13.0 g/dL' },
+      platelets: { label: 'Platelets',    unit: '×10⁹/L',  greenMin: 140,  greenMax: 440,  orangeMin: 100,  orangeMax: 599,  rangeText: 'Range: 140 – 440 ×10⁹/L', threshold: 440, thresholdLabel: 'Upper Limit: 440 ×10⁹/L' },
+      wbc:       { label: 'WBC',          unit: '×10⁹/L',  greenMin: 4.4,  greenMax: 10.0, orangeMin: 3.5,  orangeMax: 11.3, rangeText: 'Range: 4.4 – 10.0 ×10⁹/L', threshold: 10.0, thresholdLabel: 'Upper Limit: 10.0 ×10⁹/L' },
+      ferritin:  { label: 'Ferritin',     unit: 'ng/mL',   greenMin: 30,   greenMax: 336,  orangeMin: 15,   orangeMax: 336,  rangeText: 'Range: 30 – 336 ng/mL', threshold: 30, thresholdLabel: 'Min Healthy: 30 ng/mL', maxSuggested: 50 },
+      tsat:      { label: 'TSAT',         unit: '%',       greenMin: 20,   greenMax: 45,   orangeMin: 15,   orangeMax: 50,   rangeText: 'Range: 20 – 45%', threshold: 20, thresholdLabel: 'Min Healthy: 20%', maxSuggested: 50 },
+      b12:       { label: 'Vitamin B12',  unit: 'ng/L',    greenMin: 250,  greenMax: 650,  orangeMin: 135,  orangeMax: 650,  rangeText: 'Range: 250 – 650 ng/L', threshold: 250, thresholdLabel: 'Min Optimal: 250 ng/L' },
+      folate:    { label: 'Folate',       unit: 'ng/mL',   greenMin: 4.5,  greenMax: 19.9, orangeMin: 3.1,  orangeMax: 19.9, rangeText: 'Range: 4.5 – 19.9 ng/mL', threshold: 4.5, thresholdLabel: 'Min Healthy: 4.5 ng/mL' },
+      egfr:      { label: 'eGFR',         unit: 'mL/min',  greenMin: 90,   greenMax: 200,  orangeMin: 60,   orangeMax: 89.9, rangeText: 'Target: ≥ 90 mL/min/1.73m²' },
+      creatinine:{ label: 'Creatinine',   unit: 'µmol/L',  greenMin: 59,   greenMax: 104,  orangeMin: 45,   orangeMax: 120,  rangeText: 'Range: 59 – 104 µmol/L' },
+      uricacid:  { label: 'Uric Acid',    unit: 'µmol/L',  greenMin: 202,  greenMax: 416,  orangeMin: 150,  orangeMax: 480,  rangeText: 'Range: 202 – 416 µmol/L' },
+      spo2:      { label: 'SpO2',         unit: '%',       greenMin: 95,   greenMax: 100,  orangeMin: 92,   orangeMax: 94.9, rangeText: 'Target: 95 – 100%' }
+    };
+
+    let state = loadState();
+    let dashboardChart = null;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {}
+      return { profile: {}, weight: [], blood: [], panels: [], symptoms: [], watch: [], lifestyle: [], mood: [], riskEvents: [], medications: [], nutrition: [] };
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      renderAll();
+      scheduleSupabaseSync();
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      setTimeout(() => el.classList.add('hidden'), 2800);
+    }
+
+    function toggleTheme() {
+      document.documentElement.classList.toggle('dark');
+      const isDark = document.documentElement.classList.contains('dark');
+      document.getElementById('themeBtn').textContent = isDark ? 'Light Mode' : 'Dark Mode';
+      renderDashboardChart();
+      updateBodyMapColors();
+      renderSymptomVisuals();
+      renderIronBrainDashboard();
+      renderProfileAndWeight();
+      renderNutrition();
+    }
+
+    function switchTab(tab) {
+      document.querySelectorAll('main > section').forEach(s => s.classList.add('hidden'));
+      document.getElementById('tab-' + tab).classList.remove('hidden');
+      document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+      if (tab === 'dashboard') renderDashboardChart();
+      if (tab === 'bodymap') { updateBodyMapColors(); applySvgLayerSettings(); selectOrgan(currentOrgan); renderPathwayCrossCheck(); }
+      if (tab === 'symptoms') renderSymptomVisuals();
+      if (tab === 'ironbrain') renderIronBrainDashboard();
+      if (tab === 'profile') renderProfileAndWeight();
+      if (tab === 'nutrition') renderNutrition();
+    }
+
+    function normalizeHct(val) {
+      const num = parseFloat(val);
+      if (isNaN(num)) return null;
+      return num > 0 && num < 1 ? +(num * 100).toFixed(2) : num;
+    }
+
+    function getMetricStatus(key, value) {
+      if (value === null || value === undefined || isNaN(value)) {
+        return { color: '#64748b', bg: 'rgba(100,116,139,0.14)', text: 'No Data' };
+      }
+      if (key === 'hct') {
+        if (value < 43) return { color: '#10b981', bg: 'rgba(16,185,129,0.15)', text: 'Target (<0.43)' };
+        if (value < 45) return { color: '#f59e0b', bg: 'rgba(245,158,11,0.15)', text: 'Approaching 0.45' };
+        return { color: '#ef4444', bg: 'rgba(239,68,68,0.15)', text: '≥ 0.45 Alert' };
+      }
+      const t = METRIC_THRESHOLDS[key];
+      if (!t) return { color: '#64748b', bg: 'rgba(100,116,139,0.14)', text: 'Logged' };
+      if (value >= t.greenMin && value <= t.greenMax) {
+        return { color: '#10b981', bg: 'rgba(16,185,129,0.15)', text: 'In Range' };
+      }
+      if (value >= t.orangeMin && value <= t.orangeMax) {
+        return { color: '#f59e0b', bg: 'rgba(245,158,11,0.15)', text: 'Borderline' };
+      }
+      return { color: '#ef4444', bg: 'rgba(239,68,68,0.15)', text: 'Out of Range' };
+    }
+
+    function formatMonthYear(dateStr) {
+      if (!dateStr) return '';
+      const d = new Date(dateStr + 'T00:00:00');
+      if (isNaN(d.getTime())) return dateStr;
+      return d.toLocaleDateString('en-IE', { month: 'short', year: 'numeric' });
+    }
+
+    function formatDateDDMMYYYY(dateStr) {
+      if (!dateStr) return '—';
+      const m = String(dateStr).match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if (m) return `${m[3]}/${m[2]}/${m[1]}`;
+      const d = new Date(dateStr);
+      if (isNaN(d.getTime())) return dateStr;
+      const dd = String(d.getDate()).padStart(2, '0');
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const yyyy = d.getFullYear();
+      return `${dd}/${mm}/${yyyy}`;
+    }
+
+    function sortByDateAsc(arr) {
+      return [...arr].sort((a, b) => a.date.localeCompare(b.date));
+    }
+
+    function sortByDateDesc(arr) {
+      return [...arr].sort((a, b) => b.date.localeCompare(a.date));
+    }
+
+    function loadEOS2021() {
+      const fbc = [
+        { date: '2021-01-13', hct: 43.6, hb: 13.0, platelets: 689, wbc: 9.19, rbc: 6.55, mcv: 66.6, rdw: 18.7 },
+        { date: '2021-04-01', hct: 43.4, hb: 13.0, platelets: 762, wbc: 7.79, rbc: 6.47, mcv: 67.1, rdw: 18.4 }
+      ];
+      fbc.forEach(entry => {
+        if (!state.blood.some(b => b.date === entry.date)) state.blood.push(entry);
+      });
+      const panel2021 = { date: '2021-04-01', ferritin: 4, tsat: null, b12: 418, folate: 3.6, vitd: null, tsh: null, ft4: null, ft3: null, tt: null, ft: null, shbg: null };
+      if (!state.panels.some(p => p.date === panel2021.date)) state.panels.push(panel2021);
+      saveState();
+      showToast('EOS 2021 Kerry General / CUH results loaded.');
+    }
+
+    function renderKPIs() {
+      const latestBlood = sortByDateDesc(state.blood)[0] || {};
+      const latestPanel = sortByDateDesc(state.panels)[0] || {};
+
+      const cards = [
+        { key: 'hct', value: latestBlood.hct, date: latestBlood.date, extra: latestBlood.hct != null ? ` (${(latestBlood.hct/100).toFixed(3)})` : '' },
+        { key: 'hb', value: latestBlood.hb, date: latestBlood.date },
+        { key: 'platelets', value: latestBlood.platelets, date: latestBlood.date },
+        { key: 'wbc', value: latestBlood.wbc, date: latestBlood.date },
+        { key: 'ferritin', value: latestPanel.ferritin, date: latestPanel.date },
+        { key: 'tsat', value: latestPanel.tsat, date: latestPanel.date }
+      ];
+
+      document.getElementById('kpiGrid').innerHTML = cards.map(c => {
+        const meta = METRIC_THRESHOLDS[c.key];
+        const status = getMetricStatus(c.key, c.value);
+        const valText = c.value != null ? `${c.value}${c.key === 'hct' || c.key === 'tsat' ? '%' : ''}${c.extra || ''}` : '—';
+        return `
+          <div class="card p-4 flex flex-col justify-between gap-2">
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-xs font-medium" style="color: var(--text-muted);">${meta.label}</span>
+              <span class="text-[11px]" style="color: var(--text-muted);">${c.date ? formatMonthYear(c.date) : ''}</span>
+            </div>
+            <div class="text-xl font-bold tracking-tight" style="color: ${status.color};">${valText}</div>
+            <div class="text-[11px] font-medium" style="color: var(--text-muted);">${meta.rangeText}</div>
+            <div>
+              <span class="inline-block text-[11px] font-semibold px-2 py-0.5 rounded-full" style="color: ${status.color}; background: ${status.bg};">
+                ${status.text}
+              </span>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      const alertEl = document.getElementById('ironAlert');
+      if (latestPanel.ferritin != null && latestPanel.ferritin < 15) {
+        alertEl.classList.remove('hidden');
+        document.getElementById('ironAlertText').textContent =
+          `Latest Ferritin is ${latestPanel.ferritin} ng/mL (${formatMonthYear(latestPanel.date)})${latestPanel.tsat != null ? ` and TSAT is ${latestPanel.tsat}%` : ''}. This indicates severe iron depletion even if Haemoglobin appears normal.`;
+      } else {
+        alertEl.classList.add('hidden');
+      }
+    }
+
+    function getSeriesForMetric(key) {
+      const map = new Map();
+      if (['hct', 'hb', 'platelets', 'wbc'].includes(key)) {
+        state.blood.forEach(b => { if (b[key] != null) map.set(b.date, b[key]); });
+      } else if (['ferritin', 'tsat'].includes(key)) {
+        state.panels.forEach(p => { if (p[key] != null) map.set(p.date, p[key]); });
+      } else if (key === 'tss') {
+        state.symptoms.forEach(s => { if (s.tss != null) map.set(s.date, s.tss); });
+      } else if (key === 'sleepScore') {
+        state.watch.forEach(w => { if (w.sleepScore != null) map.set(w.date, w.sleepScore); });
+      }
+      return map;
+    }
+
+    const barValueLabelsPlugin = {
+      id: 'barValueLabels',
+      afterDatasetsDraw(chart) {
+        const { ctx } = chart;
+        const isDark = document.documentElement.classList.contains('dark');
+        ctx.save();
+        ctx.font = 'bold 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'bottom';
+        chart.data.datasets.forEach((dataset, i) => {
+          if (dataset.type !== 'bar' && chart.config.type !== 'bar') return;
+          if (dataset.type === 'line') return;
+          const meta = chart.getDatasetMeta(i);
+          if (meta.hidden) return;
+          meta.data.forEach((bar, index) => {
+            const val = dataset.data[index];
+            if (val === null || val === undefined) return;
+            ctx.fillStyle = isDark ? '#f1f5f9' : '#0f172a';
+            ctx.fillText(val, bar.x, bar.y - 6);
+          });
+        });
+        ctx.restore();
+      }
+    };
+
+    function renderDashboardChart() {
+      const metricA = document.getElementById('chartMetricA').value;
+      const metricB = document.getElementById('chartMetricB').value;
+      const mapA = getSeriesForMetric(metricA);
+      const mapB = metricB !== 'none' ? getSeriesForMetric(metricB) : new Map();
+
+      const allDates = Array.from(new Set([...mapA.keys(), ...mapB.keys()])).sort();
+      const labels = allDates.map(formatMonthYear);
+
+      const metaA = METRIC_THRESHOLDS[metricA];
+      const dataA = allDates.map(d => mapA.has(d) ? mapA.get(d) : null);
+
+      const datasets = [{
+        type: 'bar',
+        label: document.getElementById('chartMetricA').selectedOptions[0].text,
+        data: dataA,
+        backgroundColor: allDates.map(d => mapA.has(d) ? getMetricStatus(metricA, mapA.get(d)).color + 'cc' : 'transparent'),
+        borderColor: allDates.map(d => mapA.has(d) ? getMetricStatus(metricA, mapA.get(d)).color : 'transparent'),
+        borderWidth: 1.5,
+        borderRadius: 6,
+        maxBarThickness: 72,
+        yAxisID: 'y',
+        order: 2
+      }];
+
+      if (metaA && metaA.threshold != null && allDates.length > 0) {
+        datasets.push({
+          type: 'line',
+          label: metaA.thresholdLabel || ('Threshold: ' + metaA.threshold),
+          data: allDates.map(() => metaA.threshold),
+          borderColor: '#ef4444',
+          borderDash: [6, 6],
+          borderWidth: 2,
+          pointRadius: 0,
+          fill: false,
+          yAxisID: 'y',
+          order: 1
+        });
+      }
+
+      if (metaA && metaA.thresholdLow != null && allDates.length > 0) {
+        datasets.push({
+          type: 'line',
+          label: metaA.thresholdLowLabel || ('Lower Limit: ' + metaA.thresholdLow),
+          data: allDates.map(() => metaA.thresholdLow),
+          borderColor: '#10b981',
+          borderDash: [5, 5],
+          borderWidth: 2,
+          pointRadius: 0,
+          fill: false,
+          yAxisID: 'y',
+          order: 1
+        });
+      }
+
+      if (metricB !== 'none') {
+        const dataB = allDates.map(d => mapB.has(d) ? mapB.get(d) : null);
+        datasets.push({
+          type: 'bar',
+          label: document.getElementById('chartMetricB').selectedOptions[0].text,
+          data: dataB,
+          backgroundColor: 'rgba(99,102,241,0.75)',
+          borderColor: '#6366f1',
+          borderWidth: 1.5,
+          borderRadius: 6,
+          maxBarThickness: 72,
+          yAxisID: 'y1',
+          order: 2
+        });
+      }
+
+      const isDark = document.documentElement.classList.contains('dark');
+      const tickColor = isDark ? '#94a3b8' : '#475569';
+      const gridColor = isDark ? 'rgba(148,163,184,0.12)' : 'rgba(15,23,42,0.08)';
+
+      // Compute clean Y-axis upper bound so threshold line + bar labels never clip
+      const numericA = dataA.filter(v => v != null);
+      const maxValA = Math.max(...numericA, metaA && metaA.threshold ? metaA.threshold : 0, 1);
+      const suggestedMaxA = metaA && metaA.maxSuggested ? Math.max(metaA.maxSuggested, Math.ceil(maxValA * 1.12)) : Math.ceil(maxValA * 1.15);
+
+      const ctx = document.getElementById('dashboardChart').getContext('2d');
+      if (dashboardChart) dashboardChart.destroy();
+      dashboardChart = new Chart(ctx, {
+        type: 'bar',
+        data: { labels, datasets },
+        plugins: [barValueLabelsPlugin],
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: { labels: { color: tickColor } }
+          },
+          scales: {
+            x: {
+              ticks: { color: tickColor, maxRotation: 45, autoSkip: true, maxTicksLimit: 12 },
+              grid: { display: false },
+              title: { display: true, text: 'Month / Year', color: tickColor }
+            },
+            y: {
+              position: 'left',
+              beginAtZero: metricA !== 'hct',
+              suggestedMin: metricA === 'hct' ? 38 : 0,
+              suggestedMax: suggestedMaxA,
+              ticks: { color: tickColor },
+              grid: { color: gridColor }
+            },
+            y1: {
+              display: metricB !== 'none',
+              position: 'right',
+              beginAtZero: metricB !== 'hct',
+              ticks: { color: tickColor },
+              grid: { drawOnChartArea: false }
+            }
+          }
+        }
+      });
+    }
+
+    function renderBloodTable() {
+      const rows = sortByDateDesc(state.blood).map((b, idx) => {
+        const hctSt = getMetricStatus('hct', b.hct);
+        const pltSt = getMetricStatus('platelets', b.platelets);
+        return `
+          <tr>
+            <td class="font-medium">${b.date}</td>
+            <td><span class="font-semibold" style="color:${hctSt.color}">${b.hct ?? '—'}</span></td>
+            <td>${b.hb ?? '—'}</td>
+            <td><span class="font-semibold" style="color:${pltSt.color}">${b.platelets ?? '—'}</span></td>
+            <td>${b.wbc ?? '—'}</td>
+            <td>${b.rbc ?? '—'}</td>
+            <td>${b.mcv ?? '—'}</td>
+            <td>${b.rdw ?? '—'}</td>
+            <td><button onclick="deleteEntry('blood', '${b.date}')" class="text-xs text-red-500 hover:underline">Delete</button></td>
+          </tr>
+        `;
+      }).join('');
+      document.getElementById('bloodTableBody').innerHTML = rows || `<tr><td colspan="9" class="text-center py-4" style="color:var(--text-muted);">No FBC entries yet. Click "Load EOS 2021 Results" or add an entry above.</td></tr>`;
+    }
+
+    function renderPanelTable() {
+      const rows = sortByDateDesc(state.panels).map(p => {
+        const ferSt = getMetricStatus('ferritin', p.ferritin);
+        return `
+          <tr>
+            <td class="font-medium">${p.date}</td>
+            <td><span class="font-semibold" style="color:${ferSt.color}">${p.ferritin ?? '—'}</span></td>
+            <td>${p.tsat ?? '—'}</td>
+            <td>${p.b12 ?? '—'}</td>
+            <td>${p.folate ?? '—'}</td>
+            <td>${p.vitd ?? '—'}</td>
+            <td>${p.tsh ?? '—'} / ${p.ft4 ?? '—'} / ${p.ft3 ?? '—'}</td>
+            <td>${p.tt ?? '—'}</td>
+            <td><button onclick="deleteEntry('panels', '${p.date}')" class="text-xs text-red-500 hover:underline">Delete</button></td>
+          </tr>
+        `;
+      }).join('');
+      document.getElementById('panelTableBody').innerHTML = rows || `<tr><td colspan="9" class="text-center py-4" style="color:var(--text-muted);">No panel entries yet.</td></tr>`;
+    }
+
+    function renderSymptomSliders() {
+      document.getElementById('symptomSliders').innerHTML = MPN_SYMPTOMS.map(s => `
+        <div class="p-3 rounded-xl border" style="border-color: var(--border-color); background-color: var(--bg-primary);">
+          <div class="flex justify-between items-center text-xs mb-1.5">
+            <label for="sym_${s.id}" class="font-semibold">${s.label}</label>
+            <span id="val_${s.id}" class="font-bold px-2 py-0.5 rounded-full" style="color:#10b981;background:rgba(16,185,129,0.14);">0 · Good (None)</span>
+          </div>
+          <input type="range" id="sym_${s.id}" min="0" max="10" value="0" class="w-full accent-teal-600" oninput="updateLiveTSS()" />
+          <div class="flex justify-between text-[11px] mt-1" style="color: var(--text-muted);">
+            <span>0 = Good (None)</span>
+            <span>5 = Moderate</span>
+            <span>10 = Bad (Worst)</span>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function updateLiveTSS() {
+      let total = 0;
+      MPN_SYMPTOMS.forEach(s => {
+        const v = parseInt(document.getElementById('sym_' + s.id).value, 10) || 0;
+        const f = getFaceForScore(v);
+        const badge = document.getElementById('val_' + s.id);
+        const tag = v <= 3 ? 'Good' : v <= 6 ? 'Moderate' : 'Bad';
+        badge.textContent = `${v} · ${tag}`;
+        badge.style.color = f.color;
+        badge.style.background = f.bg;
+        total += v;
+      });
+      document.getElementById('liveTSS').textContent = total;
+    }
+
+    function renderSymptomTable() {
+      const latest = sortByDateDesc(state.symptoms)[0];
+      document.getElementById('symptomSnapshot').innerHTML = latest
+        ? `<strong>${latest.date}:</strong> TSS <strong>${latest.tss}/100</strong> · Brain Fog: <strong>${latest.brainFog}/10</strong> · Fatigue: <strong>${latest.fatigue}/10</strong>`
+        : 'No symptom entries yet.';
+
+      const rows = sortByDateDesc(state.symptoms).map(s => `
+        <tr>
+          <td class="font-medium">${s.date}</td>
+          <td class="font-bold">${s.tss}</td>
+          <td>${s.fatigue}</td>
+          <td>${s.brainFog}</td>
+          <td>${s.itching}</td>
+          <td>${s.nightSweats}</td>
+          <td><button onclick="deleteEntry('symptoms', '${s.date}')" class="text-xs text-red-500 hover:underline">Delete</button></td>
+        </tr>
+      `).join('');
+      document.getElementById('symptomTableBody').innerHTML = rows || `<tr><td colspan="7" class="text-center py-4" style="color:var(--text-muted);">No symptom entries yet.</td></tr>`;
+    }
+
+    function renderWatchTable() {
+      const sorted = sortByDateDesc(state.watch);
+      const latest = sorted[0];
+
+      document.getElementById('watchSnapshot').innerHTML = latest
+        ? `<strong>${formatDateDDMMYYYY(latest.date)}:</strong> Sleep Score <strong>${latest.sleepScore ?? 'Not logged'}</strong> · RHR <strong>${latest.rhr != null ? latest.rhr + ' bpm' : 'Not logged'}</strong> · Stress <strong>${latest.stress ?? 'Not logged'}</strong>`
+        : 'No watch entries logged yet.';
+
+      const tilesSubtitle = document.getElementById('watchTilesSubtitle');
+      const tilesGrid = document.getElementById('watchTilesGrid');
+
+      if (tilesSubtitle) {
+        tilesSubtitle.textContent = latest
+          ? `Showing latest entry: ${formatDateDDMMYYYY(latest.date)}`
+          : 'No watch entry logged yet — add a daily entry above or import your CSV/.DB file.';
+      }
+
+      if (tilesGrid) {
+        const w = latest || {};
+        const pct = (val, max) => val == null || isNaN(val) ? 0 : Math.max(0, Math.min(100, Math.round((val / max) * 100)));
+        const tileSpecs = [
+          {
+            label: 'Sleep Score',
+            val: w.sleepScore,
+            display: w.sleepScore != null ? `${w.sleepScore} / 100` : 'Not logged',
+            pct: pct(w.sleepScore, 100),
+            color: w.sleepScore == null ? '#64748b' : w.sleepScore >= 75 ? '#10b981' : w.sleepScore >= 60 ? '#f59e0b' : '#ef4444',
+            sub: w.sleepScore != null ? 'Target: ≥ 75' : 'Awaiting entry',
+            icon: `<svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>`
+          },
+          {
+            label: 'Sleep Duration',
+            val: w.sleepHrs,
+            display: w.sleepHrs != null ? `${w.sleepHrs} hrs` : 'Not logged',
+            pct: pct(w.sleepHrs, 8),
+            color: w.sleepHrs == null ? '#64748b' : w.sleepHrs >= 7 ? '#10b981' : w.sleepHrs >= 6 ? '#f59e0b' : '#ef4444',
+            sub: w.sleepHrs != null ? 'Goal: 7–8 hrs' : 'Awaiting entry',
+            icon: `<svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>`
+          },
+          {
+            label: 'Resting HR',
+            val: w.rhr,
+            display: w.rhr != null ? `${w.rhr} bpm` : 'Not logged',
+            pct: w.rhr != null ? pct(100 - Math.max(0, w.rhr - 40), 60) : 0,
+            color: w.rhr == null ? '#64748b' : w.rhr <= 65 ? '#10b981' : w.rhr <= 80 ? '#f59e0b' : '#ef4444',
+            sub: w.rhr != null ? 'Baseline resting bpm' : 'Awaiting entry',
+            icon: `<svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 0 0 0-7.78z"/></svg>`
+          },
+          {
+            label: 'SpO₂',
+            val: w.spo2,
+            display: w.spo2 != null ? `${w.spo2}%` : 'Not logged',
+            pct: pct(w.spo2, 100),
+            color: w.spo2 == null ? '#64748b' : w.spo2 >= 95 ? '#10b981' : w.spo2 >= 92 ? '#f59e0b' : '#ef4444',
+            sub: w.spo2 != null ? 'Target: 95–100%' : 'Awaiting entry',
+            icon: `<svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>`
+          },
+          {
+            label: 'Avg Stress',
+            val: w.stress,
+            display: w.stress != null ? `${w.stress} / 100` : 'Not logged',
+            pct: pct(w.stress, 100),
+            color: w.stress == null ? '#64748b' : w.stress <= 40 ? '#10b981' : w.stress <= 65 ? '#f59e0b' : '#ef4444',
+            sub: w.stress != null ? 'Lower is calmer' : 'Awaiting entry',
+            icon: `<svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>`
+          },
+          {
+            label: 'Steps',
+            val: w.steps,
+            display: w.steps != null ? Number(w.steps).toLocaleString() : 'Not logged',
+            pct: pct(w.steps, 10000),
+            color: w.steps == null ? '#64748b' : w.steps >= 8000 ? '#10b981' : w.steps >= 4000 ? '#f59e0b' : '#0d9488',
+            sub: w.steps != null ? 'Goal: 10,000 steps' : 'Awaiting entry',
+            icon: `<svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16v-2a4 4 0 0 1 4-4h2l3 3h4a3 3 0 0 1 3 3v1H4z"/><path d="M12 10V6"/></svg>`
+          }
+        ];
+
+        tilesGrid.innerHTML = tileSpecs.map(t => {
+          const isLogged = t.val != null;
+          return `
+            <div class="p-4 rounded-xl border flex flex-col justify-between gap-3" style="border-color: var(--border-color); background-color: var(--bg-primary);">
+              <div class="flex items-center justify-between gap-2">
+                <div class="w-9 h-9 rounded-lg flex items-center justify-center" style="color: ${t.color}; background: ${t.color}20;">
+                  ${t.icon}
+                </div>
+                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full" style="color: ${isLogged ? t.color : '#64748b'}; background: ${isLogged ? t.color + '20' : 'rgba(100,116,139,0.14)'};">
+                  ${isLogged ? 'Logged' : 'Not logged'}
+                </span>
+              </div>
+              <div>
+                <div class="text-xs font-medium" style="color: var(--text-muted);">${t.label}</div>
+                <div class="text-lg font-bold tracking-tight mt-0.5" style="color: ${isLogged ? 'var(--text-primary)' : 'var(--text-muted)'};">${t.display}</div>
+              </div>
+              <div class="space-y-1">
+                <div class="w-full h-1.5 rounded-full overflow-hidden" style="background: rgba(148,163,184,0.22);">
+                  <div class="h-full rounded-full transition-all duration-300" style="width: ${t.pct}%; background-color: ${t.color};"></div>
+                </div>
+                <div class="text-[11px]" style="color: var(--text-muted);">${t.sub}</div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      const cell = (val, suffix = '') => val != null
+        ? `<span class="font-medium">${val}${suffix}</span>`
+        : `<span class="text-xs italic" style="color: var(--text-muted);">Not logged</span>`;
+
+      const rows = sorted.map(w => `
+        <tr>
+          <td class="font-semibold whitespace-nowrap">${formatDateDDMMYYYY(w.date)}</td>
+          <td>${cell(w.sleepScore)}</td>
+          <td>${cell(w.sleepHrs, ' hrs')}</td>
+          <td>${cell(w.rhr, ' bpm')}</td>
+          <td>${cell(w.spo2, '%')}</td>
+          <td>${cell(w.stress)}</td>
+          <td>${w.steps != null ? `<span class="font-medium">${Number(w.steps).toLocaleString()}</span>` : cell(null)}</td>
+          <td><button onclick="deleteEntry('watch', '${w.date}')" class="text-xs text-red-500 hover:underline">Delete</button></td>
+        </tr>
+      `).join('');
+      document.getElementById('watchTableBody').innerHTML = rows || `<tr><td colspan="8" class="text-center py-4" style="color:var(--text-muted);">No watch entries logged yet.</td></tr>`;
+    }
+
+    function formatHydrationDisplay(l) {
+      if (l.hydrationMl != null) {
+        const glasses = (l.hydrationMl / 250).toFixed(l.hydrationMl % 250 === 0 ? 0 : 1);
+        const liters = (l.hydrationMl / 1000).toFixed(2);
+        return `${glasses} glass(es) · ${l.hydrationMl} mL (${liters} L)`;
+      }
+      if (l.water != null) {
+        const ml = Math.round(l.water * 1000);
+        const glasses = (ml / 250).toFixed(ml % 250 === 0 ? 0 : 1);
+        return `${glasses} glass(es) · ${ml} mL (${l.water} L)`;
+      }
+      return '—';
+    }
+
+    function updateHydrationPreview() {
+      const val = parseFloat(document.getElementById('l_hydration_val').value) || 0;
+      const unit = document.getElementById('l_hydration_unit').value;
+      const ml = unit === 'glasses' ? Math.round(val * 250) : Math.round(val);
+      const liters = (ml / 1000).toFixed(2);
+      const glasses = (ml / 250).toFixed(ml % 250 === 0 ? 0 : 1);
+      const el = document.getElementById('hydrationPreview');
+      if (el) el.textContent = unit === 'glasses' ? `= ${ml} mL (${liters} L)` : `= ${glasses} glass(es) (${liters} L)`;
+    }
+
+    function quickAddHydration(amount, unit) {
+      const input = document.getElementById('l_hydration_val');
+      const sel = document.getElementById('l_hydration_unit');
+      const curVal = parseFloat(input.value) || 0;
+      const curMl = sel.value === 'glasses' ? curVal * 250 : curVal;
+      const addMl = unit === 'glasses' ? amount * 250 : amount;
+      const totalMl = Math.round(curMl + addMl);
+      if (sel.value === 'glasses') {
+        input.value = +(totalMl / 250).toFixed(2);
+      } else {
+        input.value = totalMl;
+      }
+      updateHydrationPreview();
+    }
+
+    function renderLifestyleTable() {
+      const rows = sortByDateDesc(state.lifestyle).map(l => `
+        <tr>
+          <td class="font-medium">${l.date}</td>
+          <td class="font-medium text-teal-600 dark:text-teal-400">${formatHydrationDisplay(l)}</td>
+          <td>${l.supps || '—'}</td>
+          <td>${l.exercise || '—'}</td>
+          <td>${l.notes || '—'}</td>
+          <td><button onclick="deleteEntry('lifestyle', '${l.date}')" class="text-xs text-red-500 hover:underline">Delete</button></td>
+        </tr>
+      `).join('');
+      document.getElementById('lifestyleTableBody').innerHTML = rows || `<tr><td colspan="6" class="text-center py-4" style="color:var(--text-muted);">No lifestyle logs yet.</td></tr>`;
+    }
+
+    function renderRiskTable() {
+      if (!state.riskEvents) state.riskEvents = [];
+      const sorted = [...state.riskEvents].sort((a, b) => b.date.localeCompare(a.date));
+      const badge = document.getElementById('riskCountBadge');
+      if (badge) badge.textContent = `${sorted.length} logged`;
+      const body = document.getElementById('riskTableBody');
+      if (!body) return;
+      body.innerHTML = sorted.map(r => {
+        const sevColor = r.severity === 'Severe / Hospital' ? '#ef4444' : r.severity === 'Moderate' ? '#f59e0b' : '#10b981';
+        return `
+          <tr>
+            <td class="font-medium whitespace-nowrap">${r.date}</td>
+            <td class="font-semibold">${r.type}</td>
+            <td><span class="text-xs font-semibold px-2 py-0.5 rounded-full" style="color:${sevColor}; background:${sevColor}22;">${r.severity}</span></td>
+            <td>${r.notes || '—'}</td>
+            <td><button onclick="deleteRiskEvent('${r.id}')" class="text-xs text-red-500 hover:underline">Delete</button></td>
+          </tr>
+        `;
+      }).join('') || `<tr><td colspan="5" class="text-center py-4" style="color:var(--text-muted);">No risk events logged yet.</td></tr>`;
+    }
+
+    function prefill2023Migraine() {
+      document.getElementById('r_date').value = '2023-01-01';
+      document.getElementById('r_type').value = 'Hemiplegic Migraine';
+      document.getElementById('r_severity').value = 'Severe / Hospital';
+      document.getElementById('r_notes').value = 'Hemiplegic migraine in 2023 (update exact date & notes before saving).';
+      showToast('Pre-filled 2023 Hemiplegic Migraine — adjust date/notes and click Save.');
+    }
+
+    function saveRiskEvent(e) {
+      e.preventDefault();
+      if (!state.riskEvents) state.riskEvents = [];
+      const entry = {
+        id: 're_' + Date.now(),
+        date: document.getElementById('r_date').value,
+        type: document.getElementById('r_type').value,
+        severity: document.getElementById('r_severity').value,
+        notes: document.getElementById('r_notes').value.trim()
+      };
+      state.riskEvents.push(entry);
+      saveState();
+      e.target.reset();
+      document.getElementById('r_date').value = new Date().toISOString().slice(0, 10);
+      showToast('Risk event saved.');
+    }
+
+
+    function toggleCustomMed() {
+      const sel = document.getElementById('med_name');
+      const custom = document.getElementById('med_custom');
+      if (custom) custom.classList.toggle('hidden', sel.value !== 'Other');
+    }
+
+    function quickFillMed(name, dose, unit, freq) {
+      document.getElementById('med_name').value = name;
+      document.getElementById('med_dose').value = dose;
+      document.getElementById('med_unit').value = unit;
+      document.getElementById('med_freq').value = freq;
+      toggleCustomMed();
+      showToast(`Pre-filled ${name} (${dose} ${unit}, ${freq}).`);
+    }
+
+    function saveMedication(e) {
+      e.preventDefault();
+      if (!state.medications) state.medications = [];
+      const sel = document.getElementById('med_name').value;
+      const custom = document.getElementById('med_custom').value.trim();
+      const name = sel === 'Other' ? (custom || 'Custom Medication') : sel;
+      const doseVal = document.getElementById('med_dose').value;
+      const unit = document.getElementById('med_unit').value;
+      const entry = {
+        id: 'med_' + Date.now(),
+        date: document.getElementById('med_date').value,
+        name,
+        dose: doseVal ? `${doseVal} ${unit}` : '—',
+        freq: document.getElementById('med_freq').value,
+        notes: document.getElementById('med_notes').value.trim()
+      };
+      state.medications.push(entry);
+      saveState();
+      e.target.reset();
+      document.getElementById('med_date').value = new Date().toISOString().slice(0, 10);
+      toggleCustomMed();
+      showToast('Medication saved.');
+    }
+
+    function deleteMedication(id) {
+      if (!state.medications) return;
+      state.medications = state.medications.filter(m => m.id !== id);
+      saveState();
+      showToast('Medication deleted.');
+    }
+
+    function renderMedicationTable() {
+      if (!state.medications) state.medications = [];
+      const sorted = [...state.medications].sort((a, b) => b.date.localeCompare(a.date));
+      const badge = document.getElementById('medCountBadge');
+      if (badge) badge.textContent = `${sorted.length} logged`;
+      const tbody = document.getElementById('medTableBody');
+      if (!tbody) return;
+      tbody.innerHTML = sorted.map(m => `
+        <tr>
+          <td class="font-medium whitespace-nowrap">${m.date}</td>
+          <td class="font-semibold">${m.name}</td>
+          <td class="font-medium text-teal-600 dark:text-teal-400">${m.dose}</td>
+          <td>${m.freq}</td>
+          <td>${m.notes || '—'}</td>
+          <td><button onclick="deleteMedication('${m.id}')" class="text-xs text-red-500 hover:underline">Delete</button></td>
+        </tr>
+      `).join('') || `<tr><td colspan="6" class="text-center py-4" style="color:var(--text-muted);">No medications logged yet.</td></tr>`;
+    }
+
+    function deleteRiskEvent(id) {
+      if (!state.riskEvents) return;
+      state.riskEvents = state.riskEvents.filter(r => r.id !== id);
+      saveState();
+      showToast('Risk event deleted.');
+    }
+
+    function saveBlood(e) {
+      e.preventDefault();
+      const date = document.getElementById('b_date').value;
+      const entry = {
+        date,
+        hct: normalizeHct(document.getElementById('b_hct').value),
+        hb: parseFloat(document.getElementById('b_hb').value) || null,
+        platelets: parseFloat(document.getElementById('b_platelets').value) || null,
+        wbc: parseFloat(document.getElementById('b_wbc').value) || null,
+        rbc: parseFloat(document.getElementById('b_rbc').value) || null,
+        mcv: parseFloat(document.getElementById('b_mcv').value) || null,
+        rdw: parseFloat(document.getElementById('b_rdw').value) || null
+      };
+      state.blood = state.blood.filter(b => b.date !== date);
+      state.blood.push(entry);
+      saveState();
+      e.target.reset();
+      showToast('FBC entry saved.');
+    }
+
+    function savePanel(e) {
+      e.preventDefault();
+      const num = id => { const v = parseFloat(document.getElementById(id).value); return isNaN(v) ? null : v; };
+      const date = document.getElementById('p_date').value;
+      const entry = {
+        date,
+        ferritin: num('p_ferritin'), tsat: num('p_tsat'), b12: num('p_b12'),
+        folate: num('p_folate'), vitd: num('p_vitd'), tsh: num('p_tsh'),
+        ft4: num('p_ft4'), ft3: num('p_ft3'), tt: num('p_tt'), ft: num('p_ft'), shbg: num('p_shbg'),
+        egfr: num('p_egfr'), creatinine: num('p_creatinine'), uricacid: num('p_uricacid')
+      };
+      state.panels = state.panels.filter(p => p.date !== date);
+      state.panels.push(entry);
+      saveState();
+      e.target.reset();
+      showToast('Panel entry saved.');
+    }
+
+    function saveSymptom(e) {
+      e.preventDefault();
+      const date = document.getElementById('s_date').value;
+      const entry = { date, tss: 0 };
+      MPN_SYMPTOMS.forEach(s => {
+        const v = parseInt(document.getElementById('sym_' + s.id).value, 10) || 0;
+        entry[s.id] = v;
+        entry.tss += v;
+      });
+      state.symptoms = state.symptoms.filter(s => s.date !== date);
+      state.symptoms.push(entry);
+      saveState();
+      showToast(`Symptoms saved (TSS ${entry.tss}/100).`);
+    }
+
+    function saveWatch(e) {
+      e.preventDefault();
+      const num = id => { const v = parseFloat(document.getElementById(id).value); return isNaN(v) ? null : v; };
+      const date = document.getElementById('w_date').value;
+      const entry = {
+        date, sleepScore: num('w_sleepScore'), sleepHrs: num('w_sleepHrs'),
+        rhr: num('w_rhr'), stress: num('w_stress'), steps: num('w_steps'), spo2: num('w_spo2')
+      };
+      state.watch = state.watch.filter(w => w.date !== date);
+      state.watch.push(entry);
+      saveState();
+      e.target.reset();
+      showToast('Watch entry saved.');
+    }
+
+    function saveLifestyle(e) {
+      e.preventDefault();
+      const date = document.getElementById('l_date').value;
+      const rawVal = parseFloat(document.getElementById('l_hydration_val').value);
+      const unit = document.getElementById('l_hydration_unit').value;
+      const hydrationMl = !isNaN(rawVal) && rawVal > 0
+        ? (unit === 'glasses' ? Math.round(rawVal * 250) : Math.round(rawVal))
+        : null;
+      const entry = {
+        date,
+        hydrationMl,
+        water: hydrationMl != null ? +(hydrationMl / 1000).toFixed(2) : null,
+        supps: document.getElementById('l_supps').value.trim(),
+        exercise: document.getElementById('l_exercise').value.trim(),
+        notes: document.getElementById('l_notes').value.trim()
+      };
+      state.lifestyle = state.lifestyle.filter(l => l.date !== date);
+      state.lifestyle.push(entry);
+      saveState();
+      e.target.reset();
+      document.getElementById('l_date').value = new Date().toISOString().slice(0, 10);
+      updateHydrationPreview();
+      showToast('Lifestyle & hydration log saved.');
+    }
+
+    function deleteEntry(collection, date) {
+      state[collection] = state[collection].filter(item => item.date !== date);
+      saveState();
+      showToast('Entry deleted.');
+    }
+
+    function importBloodCSV(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        const lines = ev.target.result.split(/\r?\n/).filter(l => l.trim());
+        const headers = lines[0].split(',').map(h => h.trim().toLowerCase());
+        let added = 0;
+        for (let i = 1; i < lines.length; i++) {
+          const cols = lines[i].split(',').map(c => c.trim());
+          const obj = {};
+          headers.forEach((h, idx) => obj[h] = cols[idx]);
+          if (!obj.date) continue;
+          const entry = {
+            date: obj.date,
+            hct: normalizeHct(obj.hct),
+            hb: parseFloat(obj.hb) || null,
+            platelets: parseFloat(obj.platelets) || null,
+            wbc: parseFloat(obj.wbc) || null,
+            rbc: parseFloat(obj.rbc) || null,
+            mcv: parseFloat(obj.mcv) || null,
+            rdw: parseFloat(obj.rdw) || null
+          };
+          state.blood = state.blood.filter(b => b.date !== entry.date);
+          state.blood.push(entry);
+          added++;
+        }
+        saveState();
+        showToast(`Imported ${added} FBC row(s).`);
+      };
+      reader.readAsText(file);
+    }
+
+
+    function importWatchCSV(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        const lines = ev.target.result.split(/\r?\n/).filter(l => l.trim());
+        if (lines.length < 2) {
+          showToast('CSV appears empty or missing data rows.');
+          return;
+        }
+        const headers = lines[0].split(',').map(h => h.trim().toLowerCase().replace(/[^a-z0-9]/g, ''));
+        const pick = (obj, keys) => {
+          for (const k of keys) {
+            if (obj[k] !== undefined && obj[k] !== '') {
+              const n = parseFloat(obj[k]);
+              if (!isNaN(n)) return n;
+            }
+          }
+          return null;
+        };
+        let added = 0;
+        for (let i = 1; i < lines.length; i++) {
+          const cols = lines[i].split(',').map(c => c.trim());
+          const obj = {};
+          headers.forEach((h, idx) => obj[h] = cols[idx]);
+          const dateVal = obj.date || obj.day || obj.timestamp;
+          if (!dateVal) continue;
+          const dateStr = dateVal.slice(0, 10);
+          const entry = {
+            date: dateStr,
+            sleepScore: pick(obj, ['sleepscore', 'score']),
+            sleepHrs: pick(obj, ['sleephrs', 'sleephours', 'sleepduration', 'durationhrs']),
+            rhr: pick(obj, ['rhr', 'restinghr', 'restingheartrate', 'heartrate', 'hr']),
+            spo2: pick(obj, ['spo2', 'oxygensaturation', 'oxygen', 'bloodoxygen']),
+            stress: pick(obj, ['stress', 'avgstress', 'stressscore']),
+            steps: pick(obj, ['steps', 'step', 'totalsteps'])
+          };
+          state.watch = state.watch.filter(w => w.date !== entry.date);
+          state.watch.push(entry);
+          added++;
+        }
+        saveState();
+        showToast(`Imported ${added} Watch / Zepp row(s).`);
+      };
+      reader.readAsText(file);
+    }
+
+
+    async function importWatchFile(e) {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const lower = file.name.toLowerCase();
+      if (lower.endsWith('.db') || lower.endsWith('.sqlite') || lower.endsWith('.sqlite3')) {
+        await importHealthConnectDB(file);
+      } else {
+        importWatchCSV(e);
+      }
+    }
+
+    function epochToDateStr(raw) {
+      if (raw == null || raw === '') return null;
+      if (typeof raw === 'string') {
+        const m = raw.match(/\d{4}-\d{2}-\d{2}/);
+        if (m) return m[0];
+      }
+      const n = Number(raw);
+      if (!isNaN(n) && n > 0) {
+        const ms = n > 1e12 ? n : (n > 1e9 ? n * 1000 : null);
+        if (ms) {
+          const d = new Date(ms);
+          if (!isNaN(d.getTime())) return d.toISOString().slice(0, 10);
+        }
+      }
+      return null;
+    }
+
+    function toLocalDateStr(ms) {
+      const d = new Date(ms);
+      if (isNaN(d.getTime())) return null;
+      const yyyy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      return `${yyyy}-${mm}-${dd}`;
+    }
+
+    function parseAnyDateStr(raw) {
+      if (raw == null || raw === '') return null;
+      if (typeof raw === 'string') {
+        const iso = raw.match(/(\d{4})-(\d{2})-(\d{2})/);
+        if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`;
+        const dmy = raw.match(/(\d{2})\/(\d{2})\/(\d{4})/);
+        if (dmy) return `${dmy[3]}-${dmy[2]}-${dmy[1]}`;
+      }
+      const n = Number(raw);
+      if (!isNaN(n) && n > 0) {
+        const ms = n > 1e12 ? n : (n > 1e9 ? n * 1000 : null);
+        if (ms) return toLocalDateStr(ms);
+      }
+      return null;
+    }
+
+    async function importHealthConnectDB(file) {
+      const panel = document.getElementById('dbInspectPanel');
+      const titleEl = document.getElementById('dbInspectTitle');
+      const bodyEl = document.getElementById('dbInspectBody');
+      if (typeof initSqlJs !== 'function') {
+        showToast('SQL.js failed to load. Check internet/script access or convert .db to CSV.');
+        return;
+      }
+      try {
+        const SQL = await initSqlJs({
+          locateFile: f => `https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/${f}`
+        });
+        const buf = new Uint8Array(await file.arrayBuffer());
+        const db = new SQL.Database(buf);
+
+        const tablesRes = db.exec("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name");
+        const tables = tablesRes.length ? tablesRes[0].values.map(r => r[0]) : [];
+
+        const byDate = new Map();
+        const ensureRow = (dateStr) => {
+          if (!byDate.has(dateStr)) {
+            byDate.set(dateStr, { date: dateStr, sleepScore: null, sleepHrs: null, rhr: null, spo2: null, stress: null, steps: null });
+          }
+          return byDate.get(dateStr);
+        };
+
+        const summary = [];
+        let newestSeenDate = null;
+
+        for (const t of tables) {
+          const safeName = '"' + t.replace(/"/g, '""') + '"';
+          let res;
+          try {
+            // Pull all rows (no 5000-row cutoff) so recent/today's records are never truncated
+            res = db.exec(`SELECT * FROM ${safeName}`);
+          } catch (_) {
+            continue;
+          }
+          if (!res.length) continue;
+          const cols = res[0].columns.map(c => c.toLowerCase());
+          const rows = res[0].values;
+          if (!rows.length) continue;
+
+          const tl = t.toLowerCase();
+          let matchedRows = 0;
+
+          const dateCols = cols.filter(c =>
+            ['local_date', 'date', 'start_date', 'end_date', 'start_time', 'end_time', 'epoch_millis', 'time', 'timestamp', 'record_time'].includes(c)
+          );
+
+          for (const r of rows) {
+            const obj = {};
+            cols.forEach((c, i) => obj[c] = r[i]);
+
+            let dateStr = null;
+            for (const dc of dateCols) {
+              const cand = parseAnyDateStr(obj[dc]);
+              if (cand) {
+                dateStr = cand;
+                if (dc === 'local_date' || dc === 'date' || dc === 'start_time' || dc === 'start_date') break;
+              }
+            }
+            if (!dateStr) continue;
+            if (!newestSeenDate || dateStr > newestSeenDate) newestSeenDate = dateStr;
+
+            const row = ensureRow(dateStr);
+            let touched = false;
+
+            if (tl.includes('step') || obj.steps !== undefined) {
+              const v = Number(obj.count ?? obj.steps ?? obj.value);
+              if (!isNaN(v) && v > 0) {
+                row.steps = (row.steps || 0) + Math.round(v);
+                touched = true;
+              }
+            }
+            if (tl.includes('heart_rate') || tl.includes('resting_heart_rate') || tl.includes('rhr')) {
+              const bpm = Number(obj.beats_per_minute ?? obj.bpm ?? obj.heart_rate ?? obj.rhr ?? obj.value);
+              if (!isNaN(bpm) && bpm > 25 && bpm < 240) {
+                if (tl.includes('resting') || tl.includes('rhr')) {
+                  row.rhr = Math.round(bpm);
+                } else if (row.rhr == null) {
+                  row.rhr = Math.round(bpm);
+                }
+                touched = true;
+              }
+            }
+            if (tl.includes('oxygen') || tl.includes('spo2')) {
+              const pct = Number(obj.percentage ?? obj.spo2 ?? obj.value);
+              if (!isNaN(pct) && pct >= 50 && pct <= 100) {
+                row.spo2 = +pct.toFixed(1);
+                touched = true;
+              }
+            }
+            if (tl.includes('stress')) {
+              const st = Number(obj.stress ?? obj.avg_stress ?? obj.stress_score ?? obj.value);
+              if (!isNaN(st) && st >= 0 && st <= 100) {
+                row.stress = Math.round(st);
+                touched = true;
+              }
+            }
+            if (tl.includes('sleep')) {
+              const score = Number(obj.sleep_score ?? obj.score);
+              if (!isNaN(score) && score >= 0 && score <= 100) {
+                row.sleepScore = Math.round(score);
+                touched = true;
+              }
+              if (obj.start_time !== undefined && obj.end_time !== undefined) {
+                const sRaw = Number(obj.start_time);
+                const eRaw = Number(obj.end_time);
+                const sMs = sRaw > 1e12 ? sRaw : sRaw * 1000;
+                const eMs = eRaw > 1e12 ? eRaw : eRaw * 1000;
+                const hrs = (eMs - sMs) / 3600000;
+                if (!isNaN(hrs) && hrs > 0 && hrs < 24) {
+                  row.sleepHrs = +((row.sleepHrs || 0) + hrs).toFixed(1);
+                  touched = true;
+                }
+              } else if (obj.duration_hours !== undefined || obj.sleep_hrs !== undefined) {
+                const hrs = Number(obj.duration_hours ?? obj.sleep_hrs);
+                if (!isNaN(hrs) && hrs > 0 && hrs < 24) {
+                  row.sleepHrs = +((row.sleepHrs || 0) + hrs).toFixed(1);
+                  touched = true;
+                }
+              }
+            }
+            if (touched) matchedRows++;
+          }
+          if (matchedRows > 0) summary.push(`${t} (${matchedRows})`);
+        }
+
+        let imported = 0;
+        byDate.forEach((entry, dateStr) => {
+          const hasAny = ['sleepScore', 'sleepHrs', 'rhr', 'spo2', 'stress', 'steps'].some(k => entry[k] != null);
+          if (!hasAny) return;
+          const existing = state.watch.find(w => w.date === dateStr) || {};
+          const merged = {
+            date: dateStr,
+            sleepScore: entry.sleepScore ?? existing.sleepScore ?? null,
+            sleepHrs: entry.sleepHrs ?? existing.sleepHrs ?? null,
+            rhr: entry.rhr ?? existing.rhr ?? null,
+            spo2: entry.spo2 ?? existing.spo2 ?? null,
+            stress: entry.stress ?? existing.stress ?? null,
+            steps: entry.steps ?? existing.steps ?? null
+          };
+          state.watch = state.watch.filter(w => w.date !== dateStr);
+          state.watch.push(merged);
+          imported++;
+        });
+
+        db.close();
+        saveState();
+
+        if (panel && titleEl && bodyEl) {
+          panel.classList.remove('hidden');
+          titleEl.textContent = `Parsed ${file.name} — ${tables.length} table(s) found${newestSeenDate ? ` · Newest date: ${formatDateDDMMYYYY(newestSeenDate)}` : ''}`;
+          bodyEl.innerHTML = summary.length
+            ? `Mapped records from: <code>${summary.join(', ')}</code>. Imported/updated <strong>${imported}</strong> day(s) in Amazfit Watch (no 5,000-row cutoff).`
+            : `Tables found: <code>${tables.join(', ') || 'none'}</code>. No recognized steps/HR/SpO2/sleep rows matched automatically—share a table list or sample rows to add a custom mapping.`;
+        }
+        showToast(`Imported ${imported} day(s) from ${file.name}.`);
+      } catch (err) {
+        if (panel && titleEl && bodyEl) {
+          panel.classList.remove('hidden');
+          titleEl.textContent = `Could not open ${file.name} as SQLite`;
+          bodyEl.textContent = err && err.message ? err.message : 'Unknown error reading database.';
+        }
+        showToast('Failed to parse .db file.');
+      }
+    }
+
+    function downloadWatchCSVTemplate() {
+      const csv = 'date,sleepScore,sleepHrs,rhr,spo2,stress,steps\n2026-12-17,74,6.9,62,97,36,6420\n2026-12-18,79,7.3,60,98,32,7150\n';
+      const blob = new Blob([csv], { type: 'text/csv' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'pv_watch_template.csv';
+      a.click();
+    }
+
+    function downloadCSVTemplate() {
+      const csv = 'date,hct,hb,platelets,wbc,rbc,mcv,rdw\n2021-01-13,43.6,13.0,689,9.19,6.55,66.6,18.7\n2021-04-01,43.4,13.0,762,7.79,6.47,67.1,18.4\n';
+      const blob = new Blob([csv], { type: 'text/csv' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'pv_fbc_template.csv';
+      a.click();
+    }
+
+    function exportAllJSON() {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'pv_tracker_backup.json';
+      a.click();
+    }
+
+    function clearAllData() {
+      if (!confirm('Delete all locally stored tracker data?')) return;
+      state = { profile: {}, weight: [], blood: [], panels: [], symptoms: [], watch: [], lifestyle: [], mood: [], riskEvents: [], medications: [], nutrition: [] };
+      saveState();
+      showToast('All data cleared.');
+    }
+
+    function renderAll() {
+      renderKPIs();
+      renderBloodTable();
+      renderPanelTable();
+      renderSymptomTable();
+      renderWatchTable();
+      renderLifestyleTable();
+      renderRiskTable();
+      renderMedicationTable();
+      renderDashboardChart();
+      updateBodyMapColors();
+      renderSymptomVisuals();
+      renderIronBrainDashboard();
+      renderProfileAndWeight();
+    }
+
+
+    let currentOrgan = 'lungs';
+    let symptomChart = null;
+
+    function getFaceForScore(score) {
+      if (score <= 3) return { emoji: '😊', color: '#10b981', bg: 'rgba(16,185,129,0.14)', label: 'Mild' };
+      if (score <= 6) return { emoji: '😐', color: '#f59e0b', bg: 'rgba(245,158,11,0.14)', label: 'Moderate' };
+      return { emoji: '😟', color: '#ef4444', bg: 'rgba(239,68,68,0.14)', label: 'Severe' };
+    }
+
+    function getFaceForTSS(tss) {
+      if (tss <= 25) return { emoji: '😊', color: '#10b981', bg: 'rgba(16,185,129,0.15)', label: 'Good Day' };
+      if (tss <= 50) return { emoji: '😐', color: '#f59e0b', bg: 'rgba(245,158,11,0.15)', label: 'Moderate Symptoms' };
+      return { emoji: '😟', color: '#ef4444', bg: 'rgba(239,68,68,0.15)', label: 'Flare-Up' };
+    }
+
+    function getOrganData(organ) {
+      const lb = sortByDateDesc(state.blood)[0] || {};
+      const lp = sortByDateDesc(state.panels)[0] || {};
+      const lw = sortByDateDesc(state.watch)[0] || {};
+      const ls = sortByDateDesc(state.symptoms)[0] || {};
+
+      if (organ === 'brain') {
+        return {
+          title: 'Brain, Cognition & Dopamine Support',
+          desc: 'Iron availability (Ferritin / TSAT%) feeds neurotransmitter and energy pathways. Compare with Brain Fog and Sleep Score.',
+          metrics: [
+            { name: 'Brain Fog (MPN-10)', val: ls.brainFog != null ? ls.brainFog + '/10' : '—', status: ls.brainFog != null ? getFaceForScore(ls.brainFog) : getMetricStatus('x', null), range: '0–3 Mild' },
+            { name: 'Sleep Score', val: lw.sleepScore ?? '—', status: lw.sleepScore != null ? { color: lw.sleepScore >= 75 ? '#10b981' : lw.sleepScore >= 60 ? '#f59e0b' : '#ef4444', bg: 'rgba(100,116,139,0.12)', text: lw.sleepScore >= 75 ? 'Good' : 'Fair/Low' } : getMetricStatus('x', null), range: 'Target: ≥ 75' },
+            { name: 'Ferritin', val: lp.ferritin != null ? lp.ferritin + ' ng/mL' : '—', status: getMetricStatus('ferritin', lp.ferritin), range: '30 – 336 ng/mL' },
+            { name: 'TSAT %', val: lp.tsat != null ? lp.tsat + '%' : '—', status: getMetricStatus('tsat', lp.tsat), range: '20 – 45%' }
+          ],
+          chartMetric: 'ferritin'
+        };
+      }
+      if (organ === 'lungs') {
+        return {
+          title: 'Lungs, Oxygenation & Blood Flow',
+          desc: 'SpO2 shows blood oxygen saturation from your Amazfit watch alongside PV Hematocrit and Haemoglobin.',
+          metrics: [
+            { name: 'SpO2 (Watch)', val: lw.spo2 != null ? lw.spo2 + '%' : '—', status: getMetricStatus('spo2', lw.spo2), range: '95 – 100%' },
+            { name: 'Hematocrit (Hct)', val: lb.hct != null ? lb.hct + '% (' + (lb.hct/100).toFixed(3) + ')' : '—', status: getMetricStatus('hct', lb.hct), range: '< 45% (0.45)' },
+            { name: 'Haemoglobin (Hb)', val: lb.hb != null ? lb.hb + ' g/dL' : '—', status: getMetricStatus('hb', lb.hb), range: '13.0 – 16.5 g/dL' },
+            { name: 'Resting HR', val: lw.rhr != null ? lw.rhr + ' bpm' : '—', status: getMetricStatus('x', null), range: 'Watch baseline' }
+          ],
+          chartMetric: 'hct'
+        };
+      }
+      if (organ === 'marrow') {
+        return {
+          title: 'Bone Marrow & Blood Production',
+          desc: 'Shows blood cell output (Platelets, WBC, Hct) and TSAT%—how much iron is circulating and available to be drawn into marrow.',
+          metrics: [
+            { name: 'Platelets', val: lb.platelets ?? '—', status: getMetricStatus('platelets', lb.platelets), range: '140 – 440 ×10⁹/L' },
+            { name: 'WBC', val: lb.wbc ?? '—', status: getMetricStatus('wbc', lb.wbc), range: '4.4 – 10.0 ×10⁹/L' },
+            { name: 'TSAT %', val: lp.tsat != null ? lp.tsat + '%' : '—', status: getMetricStatus('tsat', lp.tsat), range: '20 – 45%' },
+            { name: 'Hematocrit', val: lb.hct != null ? lb.hct + '%' : '—', status: getMetricStatus('hct', lb.hct), range: '< 45% (0.45)' }
+          ],
+          chartMetric: 'platelets'
+        };
+      }
+      if (organ === 'kidneys') {
+        return {
+          title: 'Kidney Function & Hydration',
+          desc: 'Log eGFR, Creatinine, and Uric Acid under Independent Panels to track kidney health alongside PV hydration.',
+          metrics: [
+            { name: 'eGFR', val: lp.egfr != null ? lp.egfr + ' mL/min' : '—', status: getMetricStatus('egfr', lp.egfr), range: '≥ 90 mL/min' },
+            { name: 'Creatinine', val: lp.creatinine != null ? lp.creatinine + ' µmol/L' : '—', status: getMetricStatus('creatinine', lp.creatinine), range: '59 – 104 µmol/L' },
+            { name: 'Uric Acid', val: lp.uricacid != null ? lp.uricacid + ' µmol/L' : '—', status: getMetricStatus('uricacid', lp.uricacid), range: '202 – 416 µmol/L' }
+          ],
+          chartMetric: null
+        };
+      }
+      return {
+        title: 'Thyroid & Hormone Panel',
+        desc: 'Track morning hormone and thyroid markers that can influence fatigue, mood, and brain fog.',
+        metrics: [
+          { name: 'TSH', val: lp.tsh != null ? lp.tsh + ' mIU/L' : '—', status: getMetricStatus('x', null), range: '0.27 – 4.20 mIU/L' },
+          { name: 'Free T4', val: lp.ft4 != null ? lp.ft4 + ' pmol/L' : '—', status: getMetricStatus('x', null), range: '12 – 22 pmol/L' },
+          { name: 'Total T', val: lp.tt != null ? lp.tt + ' nmol/L' : '—', status: getMetricStatus('x', null), range: 'Lab ref range' },
+          { name: 'SHBG', val: lp.shbg != null ? lp.shbg + ' nmol/L' : '—', status: getMetricStatus('x', null), range: 'Lab ref range' }
+        ],
+        chartMetric: null
+      };
+    }
+
+    function worstColor(colors) {
+      if (colors.includes('#ef4444')) return '#ef4444';
+      if (colors.includes('#f59e0b')) return '#f59e0b';
+      if (colors.includes('#10b981')) return '#10b981';
+      return '#64748b';
+    }
+
+    function init3DBodyMap() {}
+    function reset3DCamera() {}
+
+    function applySvgLayerSettings() {
+      const skel = document.getElementById('skeletonToggle');
+      const svgSkel = document.getElementById('svg-skeleton');
+      if (svgSkel) svgSkel.classList.toggle('hidden', skel ? !skel.checked : false);
+      const svgVasc = document.getElementById('svg-vascular');
+      const svgIron = document.getElementById('svg-iron');
+      if (svgVasc) svgVasc.classList.toggle('hidden', bodyViewMode !== 'oxygen');
+      if (svgIron) svgIron.classList.toggle('hidden', bodyViewMode !== 'iron');
+    }
+
+    function setOrganSvgColor(id, colorHex) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.setAttribute('fill', colorHex);
+      el.setAttribute('stroke', colorHex);
+    }
+
+    function updateBodyMapColors() {
+      ['brain', 'lungs', 'marrow', 'kidneys', 'endocrine'].forEach(organ => {
+        const data = getOrganData(organ);
+        const colHex = worstColor(data.metrics.map(m => m.status.color));
+        if (organ === 'lungs') {
+          setOrganSvgColor('organ-lungs-l', colHex);
+          setOrganSvgColor('organ-lungs-r', colHex);
+        } else if (organ === 'kidneys') {
+          setOrganSvgColor('organ-kidneys-l', colHex);
+          setOrganSvgColor('organ-kidneys-r', colHex);
+        } else {
+          setOrganSvgColor('organ-' + organ, colHex);
+        }
+      });
+      renderPathwayCrossCheck();
+    }
+
+    let bodyViewMode = 'organs';
+
+    function setBodyViewMode(mode) {
+      bodyViewMode = mode;
+      const modes = {
+        organs: { badge: 'System & Organ View', defaultOrgan: 'lungs' },
+        iron:   { badge: 'Iron & Marrow Pathway', defaultOrgan: 'marrow' },
+        oxygen: { badge: 'O₂ & Circulation Layer', defaultOrgan: 'lungs' }
+      };
+      Object.keys(modes).forEach(k => {
+        const btn = document.getElementById('viewBtn-' + k);
+        if (!btn) return;
+        if (k === mode) {
+          btn.className = 'py-1.5 px-2 rounded-lg text-xs font-semibold bg-teal-600 text-white transition';
+        } else {
+          btn.className = 'py-1.5 px-2 rounded-lg text-xs font-semibold transition';
+          btn.style.color = 'var(--text-muted)';
+        }
+      });
+      const badge = document.getElementById('activeViewBadge');
+      if (badge) badge.textContent = modes[mode].badge;
+
+      applySvgLayerSettings();
+      selectOrgan(modes[mode].defaultOrgan);
+      renderPathwayCrossCheck();
+    }
+
+    function renderPathwayCrossCheck() {
+      const lb = sortByDateDesc(state.blood)[0] || {};
+      const lp = sortByDateDesc(state.panels)[0] || {};
+      const lw = sortByDateDesc(state.watch)[0] || {};
+      const ls = sortByDateDesc(state.symptoms)[0] || {};
+
+      const titleEl = document.getElementById('pathwayTitle');
+      const sumEl = document.getElementById('pathwaySummary');
+      const rowEl = document.getElementById('pathwayMetricsRow');
+      if (!titleEl || !sumEl || !rowEl) return;
+
+      if (bodyViewMode === 'iron') {
+        titleEl.textContent = 'Iron Storage vs. Marrow & Brain Demand';
+        sumEl.textContent = 'Compares stored iron (Ferritin) and circulating availability (TSAT%) against red-cell/platelet workload and Brain Fog.';
+        const items = [
+          { label: 'Ferritin (Stores)', val: lp.ferritin != null ? lp.ferritin + ' ng/mL' : '—', st: getMetricStatus('ferritin', lp.ferritin) },
+          { label: 'TSAT (Available Iron)', val: lp.tsat != null ? lp.tsat + '%' : '—', st: getMetricStatus('tsat', lp.tsat) },
+          { label: 'Brain Fog (MPN-10)', val: ls.brainFog != null ? ls.brainFog + ' / 10' : '—', st: ls.brainFog != null ? getFaceForScore(ls.brainFog) : getMetricStatus('x', null) }
+        ];
+        rowEl.innerHTML = items.map(it => `
+          <div class="p-2.5 rounded-xl border" style="border-color: var(--border-color);">
+            <div class="text-[11px]" style="color: var(--text-muted);">${it.label}</div>
+            <div class="text-sm font-bold mt-0.5" style="color: ${it.st.color};">${it.val}</div>
+          </div>
+        `).join('');
+        return;
+      }
+
+      if (bodyViewMode === 'oxygen') {
+        titleEl.textContent = 'Oxygenation, Viscosity & Circulation';
+        sumEl.textContent = 'Links watch SpO2 and Resting HR with Hematocrit (< 0.45 / 45% PV target) to spot viscosity or recovery shifts.';
+        const items = [
+          { label: 'SpO2 (Oxygen Sat.)', val: lw.spo2 != null ? lw.spo2 + '%' : '—', st: getMetricStatus('spo2', lw.spo2) },
+          { label: 'Hematocrit (PV Target)', val: lb.hct != null ? lb.hct + '%' : '—', st: getMetricStatus('hct', lb.hct) },
+          { label: 'Resting Heart Rate', val: lw.rhr != null ? lw.rhr + ' bpm' : '—', st: getMetricStatus('x', null) }
+        ];
+        rowEl.innerHTML = items.map(it => `
+          <div class="p-2.5 rounded-xl border" style="border-color: var(--border-color);">
+            <div class="text-[11px]" style="color: var(--text-muted);">${it.label}</div>
+            <div class="text-sm font-bold mt-0.5" style="color: ${it.st.color};">${it.val}</div>
+          </div>
+        `).join('');
+        return;
+      }
+
+      titleEl.textContent = 'Systemic Snapshot (Latest Entries)';
+      sumEl.textContent = 'Quick check across blood viscosity (Hct), iron stores (Ferritin), and daily symptom load (MPN-10 TSS).';
+      const items = [
+        { label: 'Hematocrit', val: lb.hct != null ? lb.hct + '%' : '—', st: getMetricStatus('hct', lb.hct) },
+        { label: 'Ferritin', val: lp.ferritin != null ? lp.ferritin + ' ng/mL' : '—', st: getMetricStatus('ferritin', lp.ferritin) },
+        { label: 'Latest MPN-10 TSS', val: ls.tss != null ? ls.tss + ' / 100' : '—', st: ls.tss != null ? getFaceForTSS(ls.tss) : getMetricStatus('x', null) }
+      ];
+      rowEl.innerHTML = items.map(it => `
+        <div class="p-2.5 rounded-xl border" style="border-color: var(--border-color);">
+          <div class="text-[11px]" style="color: var(--text-muted);">${it.label}</div>
+          <div class="text-sm font-bold mt-0.5" style="color: ${it.st.color};">${it.val}</div>
+        </div>
+      `).join('');
+    }
+
+    function selectOrgan(organ) {
+      currentOrgan = organ;
+      const data = getOrganData(organ);
+      const jumpBtn = data.chartMetric
+        ? `<button onclick="jumpToMetricChart('${data.chartMetric}')" class="btn-primary text-xs mt-4">View Bar Chart for ${data.chartMetric.toUpperCase()}</button>`
+        : '';
+      document.getElementById('organDetailPanel').innerHTML = `
+        <h3 class="font-bold text-base">${data.title}</h3>
+        <p class="text-xs mt-1 mb-4" style="color: var(--text-muted);">${data.desc}</p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          ${data.metrics.map(m => `
+            <div class="p-3 rounded-xl border" style="border-color: var(--border-color); background-color: var(--bg-primary);">
+              <div class="text-xs font-medium" style="color: var(--text-muted);">${m.name}</div>
+              <div class="text-lg font-bold mt-0.5" style="color: ${m.status.color};">${m.val}</div>
+              <div class="text-[11px] mt-0.5" style="color: var(--text-muted);">${m.range}</div>
+            </div>
+          `).join('')}
+        </div>
+        ${jumpBtn}
+      `;
+    }
+
+    function jumpToMetricChart(metricKey) {
+      document.getElementById('chartMetricA').value = metricKey;
+      document.getElementById('chartMetricB').value = 'none';
+      switchTab('dashboard');
+    }
+
+    const facePlugin = {
+      id: 'faceLabels',
+      afterDatasetsDraw(chart) {
+        const { ctx } = chart;
+        ctx.save();
+        ctx.font = '18px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'bottom';
+        const meta = chart.getDatasetMeta(0);
+        if (!meta) return;
+        meta.data.forEach((bar, i) => {
+          const val = chart.data.datasets[0].data[i];
+          if (val == null) return;
+          ctx.fillText(getFaceForTSS(val).emoji, bar.x, bar.y - 4);
+        });
+        ctx.restore();
+      }
+    };
+
+    function renderSymptomVisuals() {
+      const latest = sortByDateDesc(state.symptoms)[0];
+      const badge = document.getElementById('overallMoodBadge');
+      const grid = document.getElementById('symptomFaceGrid');
+      if (latest) {
+        const f = getFaceForTSS(latest.tss);
+        badge.innerHTML = `${f.emoji} ${latest.date}: TSS ${latest.tss}/100 (${f.label})`;
+        badge.style.color = f.color;
+        badge.style.background = f.bg;
+        grid.innerHTML = MPN_SYMPTOMS.map(s => {
+          const score = latest[s.id] ?? 0;
+          const sf = getFaceForScore(score);
+          return `
+            <div class="p-3 rounded-xl border flex flex-col items-center text-center gap-1" style="border-color: ${sf.color}55; background: ${sf.bg};">
+              <div class="text-2xl">${sf.emoji}</div>
+              <div class="text-xs font-semibold leading-tight">${s.label}</div>
+              <div class="text-xs font-bold" style="color: ${sf.color};">${score} / 10 · ${score <= 3 ? 'Good' : score <= 6 ? 'Mod' : 'Bad'}</div>
+            </div>
+          `;
+        }).join('');
+      } else {
+        badge.textContent = 'No entry yet';
+        grid.innerHTML = `<div class="col-span-full text-xs" style="color:var(--text-muted);">Log your first daily MPN-10 check-in above to see your traffic-light face grid.</div>`;
+      }
+
+      const sorted = sortByDateAsc(state.symptoms);
+      const ctx = document.getElementById('symptomChart');
+      if (!ctx) return;
+      if (symptomChart) symptomChart.destroy();
+      const isDark = document.documentElement.classList.contains('dark');
+      const tickColor = isDark ? '#94a3b8' : '#475569';
+      symptomChart = new Chart(ctx.getContext('2d'), {
+        type: 'bar',
+        data: {
+          labels: sorted.map(s => s.date),
+          datasets: [{
+            label: 'Total Symptom Score (TSS)',
+            data: sorted.map(s => s.tss),
+            backgroundColor: sorted.map(s => getFaceForTSS(s.tss).color + 'cc'),
+            borderColor: sorted.map(s => getFaceForTSS(s.tss).color),
+            borderWidth: 1.5,
+            borderRadius: 6,
+            maxBarThickness: 52
+          }]
+        },
+        plugins: [facePlugin],
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            x: { ticks: { color: tickColor }, grid: { display: false } },
+            y: { beginAtZero: true, max: 100, ticks: { color: tickColor } }
+          },
+          plugins: { legend: { display: false } }
+        }
+      });
+    }
+
+    let moodChart = null;
+
+    function updateLiveMood() {
+      const ids = ['motivation', 'clarity', 'rls', 'mood', 'calm', 'sleep'];
+      const vals = {};
+      ids.forEach(k => {
+        const v = parseInt(document.getElementById('m_' + k).value, 10) || 0;
+        vals[k] = v;
+        const lbl = document.getElementById('mv_' + k);
+        if (lbl) lbl.textContent = v + '/10';
+      });
+      document.getElementById('liveDopamine').textContent = ((vals.motivation + vals.clarity + vals.rls) / 3).toFixed(1);
+      document.getElementById('liveSerotonin').textContent = ((vals.mood + vals.calm + vals.sleep) / 3).toFixed(1);
+    }
+
+    function saveMoodEntry(e) {
+      e.preventDefault();
+      if (!state.mood) state.mood = [];
+      const date = document.getElementById('m_date').value;
+      const g = id => parseInt(document.getElementById('m_' + id).value, 10) || 0;
+      const motivation = g('motivation'), clarity = g('clarity'), rls = g('rls');
+      const mood = g('mood'), calm = g('calm'), sleep = g('sleep');
+      const entry = {
+        date, motivation, clarity, rls, mood, calm, sleep,
+        dopamine: +((motivation + clarity + rls) / 3).toFixed(1),
+        serotonin: +((mood + calm + sleep) / 3).toFixed(1)
+      };
+      state.mood = state.mood.filter(m => m.date !== date);
+      state.mood.push(entry);
+      saveState();
+      showToast('Feel-good check-in saved.');
+    }
+
+    function renderIronBrainDashboard() {
+      if (!state.mood) state.mood = [];
+      const lb = sortByDateDesc(state.blood)[0] || {};
+      const lp = sortByDateDesc(state.panels)[0] || {};
+      const badge = document.getElementById('ibStatusBadge');
+      const cardsEl = document.getElementById('ibMetricCards');
+      const marrowBar = document.getElementById('ibMarrowBar');
+      const brainBar = document.getElementById('ibBrainBar');
+      const noteEl = document.getElementById('ibAllocationNote');
+      if (!badge || !cardsEl) return;
+
+      const tsatSt = getMetricStatus('tsat', lp.tsat);
+      const ferSt = getMetricStatus('ferritin', lp.ferritin);
+      const hctSt = getMetricStatus('hct', lb.hct);
+
+      cardsEl.innerHTML = [
+        { label: 'TSAT (Circulating Iron)', val: lp.tsat != null ? lp.tsat + '%' : '—', st: tsatSt, sub: 'Healthy: 20 – 45%' },
+        { label: 'Ferritin (Stored Iron)', val: lp.ferritin != null ? lp.ferritin + ' ng/mL' : '—', st: ferSt, sub: 'Optimal: 30 – 336 ng/mL' },
+        { label: 'Hematocrit (PV Drive)', val: lb.hct != null ? lb.hct + '%' : '—', st: hctSt, sub: 'PV Target: < 45% (0.45)' }
+      ].map(c => `
+        <div class="p-3.5 rounded-xl border" style="border-color: var(--border-color); background-color: var(--bg-primary);">
+          <div class="text-xs font-medium" style="color: var(--text-muted);">${c.label}</div>
+          <div class="text-xl font-bold mt-1" style="color: ${c.st.color};">${c.val}</div>
+          <div class="text-[11px] mt-0.5" style="color: var(--text-muted);">${c.sub}</div>
+        </div>
+      `).join('');
+
+      if (lp.tsat == null) {
+        badge.textContent = 'Log TSAT% in Independent Panels';
+        badge.style.color = '#64748b';
+        badge.style.background = 'rgba(100,116,139,0.14)';
+        marrowBar.style.width = '70%'; marrowBar.textContent = 'Marrow ~70% (Est.)';
+        brainBar.style.width = '30%'; brainBar.textContent = 'Reserve ~30%';
+        noteEl.textContent = 'Add a TSAT (%) value under the Independent Panels tab to update the visual iron balance.';
+      } else if (lp.tsat < 20) {
+        badge.textContent = 'Squeezed Reserve (TSAT < 20%)';
+        badge.style.color = '#ef4444';
+        badge.style.background = 'rgba(239,68,68,0.15)';
+        marrowBar.style.width = '88%'; marrowBar.textContent = 'High Marrow Draw';
+        brainBar.style.width = '12%'; brainBar.textContent = 'Low';
+        noteEl.textContent = `At ${lp.tsat}% TSAT, circulating iron is limited. In PV, active red blood cell production prioritizes iron, which can leave less cofactor headroom for dopamine/serotonin enzymes.`;
+      } else if (lp.tsat <= 45) {
+        badge.textContent = 'Balanced Supply (TSAT 20–45%)';
+        badge.style.color = '#10b981';
+        badge.style.background = 'rgba(16,185,129,0.15)';
+        marrowBar.style.width = '68%'; marrowBar.textContent = 'Marrow ~68%';
+        brainBar.style.width = '32%'; brainBar.textContent = 'Healthy Headroom';
+        noteEl.textContent = `At ${lp.tsat}% TSAT, circulating iron is within the standard range, supporting both marrow needs and non-hematologic brain/enzyme pathways.`;
+      } else {
+        badge.textContent = 'High Saturation (TSAT > 45%)';
+        badge.style.color = '#f59e0b';
+        badge.style.background = 'rgba(245,158,11,0.15)';
+        marrowBar.style.width = '55%'; marrowBar.textContent = 'Marrow';
+        brainBar.style.width = '45%'; brainBar.textContent = 'Elevated TSAT';
+        noteEl.textContent = `TSAT is above 45% (${lp.tsat}%). Discuss with your hematologist to review iron status alongside Hematocrit.`;
+      }
+
+      const sorted = sortByDateAsc(state.mood);
+      const tbody = document.getElementById('moodTableBody');
+      if (tbody) {
+        tbody.innerHTML = sortByDateDesc(state.mood).map(m => `
+          <tr>
+            <td class="font-medium">${m.date}</td>
+            <td class="font-bold text-indigo-600 dark:text-indigo-400">${m.dopamine}</td>
+            <td class="font-bold text-emerald-600 dark:text-emerald-400">${m.serotonin}</td>
+            <td>${m.motivation}/10</td>
+            <td>${m.clarity}/10</td>
+            <td>${m.mood}/10</td>
+            <td><button onclick="deleteEntry('mood', '${m.date}')" class="text-xs text-red-500 hover:underline">Delete</button></td>
+          </tr>
+        `).join('') || `<tr><td colspan="7" class="text-center py-4" style="color:var(--text-muted);">No feel-good check-ins yet.</td></tr>`;
+      }
+
+      const ctx = document.getElementById('moodChart');
+      if (!ctx) return;
+      if (moodChart) moodChart.destroy();
+      const isDark = document.documentElement.classList.contains('dark');
+      const tickColor = isDark ? '#94a3b8' : '#475569';
+      moodChart = new Chart(ctx.getContext('2d'), {
+        type: 'line',
+        data: {
+          labels: sorted.map(m => m.date),
+          datasets: [
+            { label: 'Dopamine Proxy (Avg)', data: sorted.map(m => m.dopamine), borderColor: '#6366f1', backgroundColor: 'rgba(99,102,241,0.15)', tension: 0.3, fill: true },
+            { label: 'Serotonin Proxy (Avg)', data: sorted.map(m => m.serotonin), borderColor: '#10b981', backgroundColor: 'rgba(16,185,129,0.15)', tension: 0.3, fill: true }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            x: { ticks: { color: tickColor }, grid: { display: false } },
+            y: { beginAtZero: true, max: 10, ticks: { color: tickColor } }
+          },
+          plugins: { legend: { labels: { color: tickColor } } }
+        }
+      });
+    }
+
+    let weightChart = null;
+
+    function getFrameSize(gender, heightCm, wristCm) {
+      if (!heightCm || !wristCm) return null;
+      const heightIn = heightCm / 2.54;
+      const wristIn = wristCm / 2.54;
+      if (gender === 'female') {
+        if (heightIn < 62) {
+          if (wristIn < 5.5) return 'Small';
+          if (wristIn <= 5.75) return 'Medium';
+          return 'Large';
+        } else if (heightIn <= 65) {
+          if (wristIn < 6.0) return 'Small';
+          if (wristIn <= 6.25) return 'Medium';
+          return 'Large';
+        } else {
+          if (wristIn < 6.25) return 'Small';
+          if (wristIn <= 6.5) return 'Medium';
+          return 'Large';
+        }
+      } else {
+        // Male (MedlinePlus reference)
+        if (wristIn < 6.5) return 'Small';
+        if (wristIn <= 7.5) return 'Medium';
+        return 'Large';
+      }
+    }
+
+    function calculateHealthyWeightRange(profile) {
+      const hCm = parseFloat(profile.heightCm);
+      const gender = profile.gender || 'male';
+      const wristCm = parseFloat(profile.wristCm);
+      if (isNaN(hCm) || hCm < 120) return null;
+
+      const inchesOver5ft = Math.max(0, (hCm / 2.54) - 60);
+      // Average of Hamwi & Devine formulas (non-BMI)
+      const devine = gender === 'female' ? 45.5 + 2.3 * inchesOver5ft : 50.0 + 2.3 * inchesOver5ft;
+      const hamwi = gender === 'female' ? 45.5 + 2.2 * inchesOver5ft : 48.0 + 2.7 * inchesOver5ft;
+      const baseMid = (devine + hamwi) / 2;
+
+      const frame = (!isNaN(wristCm) && wristCm > 0) ? getFrameSize(gender, hCm, wristCm) : 'Medium';
+      const frameAdj = frame === 'Small' ? 0.90 : frame === 'Large' ? 1.10 : 1.00;
+      const adjustedMid = baseMid * frameAdj;
+      const minKg = +(adjustedMid * 0.95).toFixed(1);
+      const maxKg = +(adjustedMid * 1.05).toFixed(1);
+      return { minKg, maxKg, midKg: +adjustedMid.toFixed(1), frame, hasWrist: !isNaN(wristCm) && wristCm > 0 };
+    }
+
+    function saveProfile(e) {
+      e.preventDefault();
+      const num = id => { const v = parseFloat(document.getElementById(id).value); return isNaN(v) ? null : v; };
+      state.profile = {
+        name: document.getElementById('pr_name').value.trim(),
+        age: parseInt(document.getElementById('pr_age').value, 10) || null,
+        gender: document.getElementById('pr_gender').value,
+        heightCm: num('pr_height'),
+        wristCm: num('pr_wrist'),
+        ankleCm: num('pr_ankle'),
+        neckCm: num('pr_neck'),
+        priorPeakKg: num('pr_peak_weight'),
+        baselineThighCm: num('pr_thigh')
+      };
+      saveState();
+      showToast('Personal profile saved.');
+    }
+
+    function saveWeightEntry(e) {
+      e.preventDefault();
+      if (!state.weight) state.weight = [];
+      const date = document.getElementById('wt_date').value;
+      const num = id => { const v = parseFloat(document.getElementById(id).value); return isNaN(v) ? null : v; };
+      const entry = {
+        date,
+        weightKg: num('wt_kg'),
+        wristCm: num('wt_wrist'),
+        ankleCm: num('wt_ankle'),
+        neckCm: num('wt_neck'),
+        waistCm: num('wt_waist'),
+        hipCm: num('wt_hip'),
+        thighCm: num('wt_thigh'),
+        gripKg: num('wt_grip'),
+        sitToStandReps: num('wt_sts'),
+        appetite: document.getElementById('wt_appetite').value,
+        notes: document.getElementById('wt_notes').value.trim()
+      };
+      state.weight = state.weight.filter(w => w.date !== date);
+      state.weight.push(entry);
+      saveState();
+      ['wt_kg','wt_wrist','wt_ankle','wt_neck','wt_waist','wt_hip','wt_thigh','wt_grip','wt_sts','wt_notes'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+      });
+      const appEl = document.getElementById('wt_appetite');
+      if (appEl) appEl.value = '';
+      showToast(`Weight entry saved (${entry.weightKg} kg).`);
+    }
+
+    function renderProfileAndWeight() {
+      if (!state.profile) state.profile = {};
+      if (!state.weight) state.weight = [];
+
+      const p = state.profile;
+      const setVal = (id, v) => { const el = document.getElementById(id); if (el && v != null) el.value = v; };
+      setVal('pr_name', p.name || '');
+      setVal('pr_age', p.age);
+      if (document.getElementById('pr_gender') && p.gender) document.getElementById('pr_gender').value = p.gender;
+      setVal('pr_height', p.heightCm);
+      setVal('pr_wrist', p.wristCm);
+      setVal('pr_ankle', p.ankleCm);
+      setVal('pr_neck', p.neckCm);
+      setVal('pr_peak_weight', p.priorPeakKg);
+      setVal('pr_thigh', p.baselineThighCm);
+
+      const hw = calculateHealthyWeightRange(p);
+      const badge = document.getElementById('frameSizeBadge');
+      const hwRangeVal = document.getElementById('hwRangeVal');
+      const hwRangeSub = document.getElementById('hwRangeSub');
+      const hwNote = document.getElementById('hwDetailNote');
+      const statusBanner = document.getElementById('weightRangeStatusBanner');
+
+      const sortedAsc = sortByDateAsc(state.weight);
+      const sortedDesc = sortByDateDesc(state.weight);
+      const latest = sortedDesc[0];
+      const first = sortedAsc[0];
+
+      const maxLoggedWeight = sortedAsc.reduce((m, w) => Math.max(m, w.weightKg || 0), 0);
+      const peakWeight = p.priorPeakKg && p.priorPeakKg > 0 ? Math.max(p.priorPeakKg, maxLoggedWeight) : (maxLoggedWeight || null);
+
+      if (hw && badge && hwRangeVal) {
+        badge.textContent = `${hw.frame} Frame${hw.hasWrist ? '' : ' (est.)'}`;
+        badge.style.color = '#0d9488';
+        badge.style.background = 'rgba(13,148,136,0.14)';
+        hwRangeVal.textContent = `${hw.minKg} – ${hw.maxKg} kg`;
+        hwRangeSub.textContent = `Midpoint: ${hw.midKg} kg · ${p.gender === 'female' ? 'Female' : 'Male'}, ${p.heightCm} cm`;
+
+        if (statusBanner && latest) {
+          statusBanner.classList.remove('hidden');
+          let rangeLabel = 'Within Formula Band';
+          let bannerColor = '#10b981';
+          let bannerBg = 'rgba(16,185,129,0.12)';
+          if (latest.weightKg > hw.maxKg) {
+            rangeLabel = `Above Formula Band (+${+(latest.weightKg - hw.maxKg).toFixed(1)} kg over ${hw.maxKg} kg)`;
+            bannerColor = '#f59e0b';
+            bannerBg = 'rgba(245,158,11,0.14)';
+          } else if (latest.weightKg < hw.minKg) {
+            rangeLabel = `Below Formula Band (${+(latest.weightKg - hw.minKg).toFixed(1)} kg under ${hw.minKg} kg)`;
+            bannerColor = '#ef4444';
+            bannerBg = 'rgba(239,68,68,0.14)';
+          }
+          const peakDrop = peakWeight ? +(latest.weightKg - peakWeight).toFixed(1) : null;
+          const peakHtml = peakDrop !== null && peakDrop < 0
+            ? `<span class="text-red-600 dark:text-red-400">Drop vs peak (${peakWeight} kg): ${peakDrop} kg (${((peakDrop/peakWeight)*100).toFixed(1)}%)</span>`
+            : `<span style="color:var(--text-muted);">Formula range does not measure muscle mass</span>`;
+          statusBanner.style.borderColor = bannerColor + '66';
+          statusBanner.style.background = bannerBg;
+          statusBanner.innerHTML = `<span style="color:${bannerColor};">${rangeLabel}</span>${peakHtml}`;
+        }
+
+        hwNote.innerHTML = `Calculated for <strong>${p.name || 'your profile'}</strong> (${p.age ? p.age + ' yrs, ' : ''}${p.gender === 'female' ? 'Female' : 'Male'}, ${p.heightCm} cm) using a <strong>${hw.frame.toLowerCase()} frame</strong>${p.wristCm ? ` (wrist: ${p.wristCm} cm)` : ''}. Formula bands estimate population weight from height/frame only—they <strong>cannot</strong> detect muscle wasting or sarcopenia. Track thigh circumference, grip strength, and 30s sit-to-stand reps below.`;
+      }
+
+      const latestEl = document.getElementById('latestWeightVal');
+      const deltaEl = document.getElementById('latestWeightDelta');
+      const alertBadge = document.getElementById('weightLossAlertBadge');
+      if (latest && latestEl) {
+        latestEl.textContent = `${latest.weightKg} kg`;
+        const refWeight = peakWeight || (first ? first.weightKg : null);
+        if (refWeight && (peakWeight || sortedAsc.length > 1)) {
+          const diff = +(latest.weightKg - refWeight).toFixed(1);
+          const pct = ((diff / refWeight) * 100).toFixed(1);
+          const refLabel = p.priorPeakKg ? `peak ${refWeight} kg` : `first log ${formatDateDDMMYYYY(first.date)}`;
+          deltaEl.textContent = `${diff > 0 ? '+' : ''}${diff} kg (${diff > 0 ? '+' : ''}${pct}%) vs ${refLabel}`;
+          deltaEl.style.color = diff <= -3 ? '#ef4444' : diff < 0 ? '#f59e0b' : 'var(--text-muted)';
+          if (alertBadge) {
+            if (diff <= -3) {
+              alertBadge.classList.remove('hidden');
+              alertBadge.textContent = `Notable loss: ${diff} kg (${pct}%) — flag muscle loss with haematology`;
+            } else {
+              alertBadge.classList.add('hidden');
+            }
+          }
+        } else {
+          deltaEl.textContent = `Logged on ${formatDateDDMMYYYY(latest.date)}`;
+          if (alertBadge) alertBadge.classList.add('hidden');
+        }
+      }
+
+      // Weight History Table
+      const tbody = document.getElementById('weightTableBody');
+      if (tbody) {
+        tbody.innerHTML = sortedDesc.map(w => {
+          const refW = peakWeight || (first ? first.weightKg : w.weightKg);
+          const diff = +(w.weightKg - refW).toFixed(1);
+          const diffTxt = diff === 0 ? 'Peak / Base' : `${diff > 0 ? '+' : ''}${diff} kg`;
+          const funcTxt = [w.gripKg != null ? w.gripKg + ' kg' : null, w.sitToStandReps != null ? w.sitToStandReps + ' reps' : null].filter(Boolean).join(' / ') || '—';
+          const noteTxt = [w.appetite, w.notes].filter(Boolean).join(' · ') || '—';
+          return `
+            <tr>
+              <td class="font-medium whitespace-nowrap">${formatDateDDMMYYYY(w.date)}</td>
+              <td class="font-bold">${w.weightKg} kg</td>
+              <td class="text-xs font-semibold" style="color:${diff <= -3 ? '#ef4444' : 'var(--text-muted)'}">${diffTxt}</td>
+              <td>${w.waistCm ?? '—'}</td>
+              <td>${w.thighCm ?? '—'}</td>
+              <td>${funcTxt}</td>
+              <td>${noteTxt}</td>
+              <td><button onclick="deleteEntry('weight', '${w.date}')" class="text-xs text-red-500 hover:underline">Delete</button></td>
+            </tr>
+          `;
+        }).join('') || `<tr><td colspan="8" class="text-center py-4" style="color:var(--text-muted);">No weight entries logged yet.</td></tr>`;
+      }
+
+      // Medication correlation summary (observational, not causation)
+      const corrEl = document.getElementById('medCorrelationText');
+      if (corrEl) {
+        const meds = (state.medications || []).slice().sort((a, b) => a.date.localeCompare(b.date));
+        if (!meds.length || sortedAsc.length < 2) {
+          corrEl.textContent = 'Log at least 2 weight entries and a medication change (under Supplements & Logs) to view observational before/after weight comparisons.';
+        } else {
+          const lines = meds.map(m => {
+            const before = [...sortedAsc].reverse().find(w => w.date <= m.date);
+            const after = sortedDesc[0];
+            if (!before || !after || after.date <= m.date) {
+              return `• <strong>${formatDateDDMMYYYY(m.date)}</strong> — ${m.name} (${m.dose}): awaiting post-change weight logs.`;
+            }
+            const d = +(after.weightKg - before.weightKg).toFixed(1);
+            return `• <strong>${formatDateDDMMYYYY(m.date)}</strong> — ${m.name} (${m.dose}): weight moved from <strong>${before.weightKg} kg</strong> to <strong>${after.weightKg} kg</strong> (<strong>${d > 0 ? '+' : ''}${d} kg</strong>).`;
+          });
+          corrEl.innerHTML = lines.join('<br/>') + `<div class="mt-1.5 italic">Note: Timing overlaps show correlation only, not proof of causation.</div>`;
+        }
+      }
+
+      // Weight Chart
+      const ctx = document.getElementById('weightChart');
+      if (!ctx) return;
+      if (weightChart) weightChart.destroy();
+      const isDark = document.documentElement.classList.contains('dark');
+      const tickColor = isDark ? '#94a3b8' : '#475569';
+      const gridColor = isDark ? 'rgba(148,163,184,0.12)' : 'rgba(15,23,42,0.08)';
+      const labels = sortedAsc.map(w => formatDateDDMMYYYY(w.date));
+
+      const datasets = [{
+        label: 'Weight (kg)',
+        data: sortedAsc.map(w => w.weightKg),
+        borderColor: '#0d9488',
+        backgroundColor: 'rgba(13,148,136,0.15)',
+        tension: 0.25,
+        fill: false,
+        borderWidth: 2.5,
+        pointRadius: 4
+      }];
+      if (hw && sortedAsc.length) {
+        datasets.push({
+          label: `Formula Upper (${hw.maxKg} kg)`,
+          data: sortedAsc.map(() => hw.maxKg),
+          borderColor: 'rgba(16,185,129,0.7)',
+          borderDash: [5, 5],
+          borderWidth: 1.5,
+          pointRadius: 0,
+          fill: false
+        });
+        datasets.push({
+          label: `Formula Lower (${hw.minKg} kg)`,
+          data: sortedAsc.map(() => hw.minKg),
+          borderColor: 'rgba(16,185,129,0.7)',
+          borderDash: [5, 5],
+          borderWidth: 1.5,
+          pointRadius: 0,
+          fill: '-1',
+          backgroundColor: 'rgba(16,185,129,0.08)'
+        });
+      }
+
+      weightChart = new Chart(ctx.getContext('2d'), {
+        type: 'line',
+        data: { labels, datasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          scales: {
+            x: { ticks: { color: tickColor }, grid: { display: false } },
+            y: { ticks: { color: tickColor }, grid: { color: gridColor } }
+          },
+          plugins: { legend: { labels: { color: tickColor } } }
+        }
+      });
+    }
+
+    // Init
+    const today = new Date().toISOString().slice(0, 10);
+    ['b_date', 'p_date', 's_date', 'w_date', 'l_date', 'm_date', 'r_date', 'med_date', 'wt_date', 'meal_date'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.value = today;
+    });
+
+    let mealPhotoDataUrl = '';
+    let mealPhotoBrightness = 128;
+
+    function handleMealPhoto(e) {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        mealPhotoDataUrl = ev.target.result;
+        const img = document.getElementById('mealPhotoPreview');
+        const wrap = document.getElementById('mealPhotoPreviewWrap');
+        if (img && wrap) {
+          img.src = mealPhotoDataUrl;
+          wrap.classList.remove('hidden');
+          img.onload = () => {
+            try {
+              const c = document.createElement('canvas');
+              c.width = 48; c.height = 48;
+              const ctx = c.getContext('2d');
+              ctx.drawImage(img, 0, 0, 48, 48);
+              const d = ctx.getImageData(0, 0, 48, 48).data;
+              let sum = 0;
+              for (let i = 0; i < d.length; i += 4) sum += (d[i] + d[i+1] + d[i+2]) / 3;
+              mealPhotoBrightness = Math.round(sum / (d.length / 4));
+            } catch (_) {}
+            estimateMealFromText();
+          };
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function recalcPhotoEstimate() {
+      const desc = (document.getElementById('meal_desc')?.value || '').trim();
+      if (desc) estimateMealFromText();
+    }
+
+    function estimateMealFromText() {
+      const desc = (document.getElementById('meal_desc')?.value || '').toLowerCase();
+      const mult = parseFloat(document.getElementById('meal_portion')?.value || '1') || 1;
+      const mealType = document.getElementById('meal_type')?.value || 'Meal';
+
+      let kcal = 450, protein = 25, carbs = 45, fat = 16, fiber = 4;
+      const rules = [
+        [/salmon|tuna|cod|fish|mackerel/, [240, 28, 0, 13, 0]],
+        [/chicken|turkey|poultry/, [210, 32, 0, 8, 0]],
+        [/steak|beef|mince|lamb/, [270, 28, 0, 17, 0]],
+        [/egg/, [145, 12, 1, 10, 0]],
+        [/yogurt|skyr|cottage|whey|protein shake/, [150, 22, 10, 2, 0]],
+        [/rice|pasta|noodle|potato|toast|bread|oats/, [190, 5, 38, 2, 3]],
+        [/avocado|nuts|almond|olive oil|butter/, [180, 3, 4, 17, 3]],
+        [/broccoli|veg|salad|greens|spinach/, [55, 3, 8, 1, 4]],
+        [/beans|lentil|chickpea/, [140, 9, 23, 1, 6]]
+      ];
+      let matched = 0;
+      let acc = [0, 0, 0, 0, 0];
+      rules.forEach(([re, vals]) => {
+        if (re.test(desc)) {
+          matched++;
+          vals.forEach((v, i) => acc[i] += v);
+        }
+      });
+      if (matched > 0) {
+        [kcal, protein, carbs, fat, fiber] = acc;
+      }
+
+      kcal = Math.round(kcal * mult);
+      protein = +(protein * mult).toFixed(1);
+      carbs = +(carbs * mult).toFixed(1);
+      fat = +(fat * mult).toFixed(1);
+      fiber = +(fiber * mult).toFixed(1);
+
+      const nameEl = document.getElementById('meal_name');
+      if (nameEl && !nameEl.value.trim()) {
+        nameEl.value = desc ? `${mealType}: ${desc.slice(0, 42)}` : `${mealType} (Photo Draft)`;
+      }
+      document.getElementById('meal_kcal').value = kcal;
+      document.getElementById('meal_protein').value = protein;
+      document.getElementById('meal_carbs').value = carbs;
+      document.getElementById('meal_fat').value = fat;
+      document.getElementById('meal_fiber').value = fiber;
+      document.getElementById('meal_source').value = 'AI Photo Draft (Reviewed)';
+      showToast(`Drafted ~${kcal} kcal · ${protein}g protein (verify before saving).`);
+    }
+
+    function copyMealPromptForAI() {
+      const desc = document.getElementById('meal_desc')?.value || 'meal in photo';
+      const portion = document.getElementById('meal_portion')?.value || '1';
+      const prompt = `Estimate nutrition for this meal photo (${desc}, portion scale ${portion}x). Return ONLY JSON: {"name":"...","calories":0,"proteinG":0,"carbsG":0,"fatG":0,"fiberG":0}`;
+      navigator.clipboard?.writeText(prompt).then(() => showToast('Copied AI vision prompt to clipboard.')).catch(() => showToast('Prompt ready in console.'));
+    }
+
+    function applyMealAIJson() {
+      const raw = (document.getElementById('meal_ai_json')?.value || '').trim();
+      if (!raw) return;
+      try {
+        const obj = JSON.parse(raw);
+        if (obj.name) document.getElementById('meal_name').value = obj.name;
+        if (obj.calories != null) document.getElementById('meal_kcal').value = obj.calories;
+        if (obj.proteinG != null) document.getElementById('meal_protein').value = obj.proteinG;
+        if (obj.carbsG != null) document.getElementById('meal_carbs').value = obj.carbsG;
+        if (obj.fatG != null) document.getElementById('meal_fat').value = obj.fatG;
+        if (obj.fiberG != null) document.getElementById('meal_fiber').value = obj.fiberG;
+        document.getElementById('meal_source').value = 'AI Photo Draft (Reviewed)';
+        showToast('Applied AI JSON estimate.');
+      } catch (_) {}
+    }
+
+    function saveMealEntry(e) {
+      e.preventDefault();
+      if (!state.nutrition) state.nutrition = [];
+      const num = id => { const v = parseFloat(document.getElementById(id).value); return isNaN(v) ? null : v; };
+      const entry = {
+        id: 'meal_' + Date.now(),
+        date: document.getElementById('meal_date').value,
+        name: document.getElementById('meal_name').value.trim(),
+        calories: num('meal_kcal') || 0,
+        proteinG: num('meal_protein') || 0,
+        carbsG: num('meal_carbs'),
+        fatG: num('meal_fat'),
+        fiberG: num('meal_fiber'),
+        source: document.getElementById('meal_source').value
+      };
+      state.nutrition.push(entry);
+      saveState();
+      ['meal_name','meal_kcal','meal_protein','meal_carbs','meal_fat','meal_fiber','meal_desc','meal_ai_json'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+      });
+      showToast(`Saved ${entry.name} (${entry.calories} kcal, ${entry.proteinG}g protein).`);
+    }
+
+    function deleteMealEntry(id) {
+      if (!state.nutrition) return;
+      state.nutrition = state.nutrition.filter(m => m.id !== id);
+      saveState();
+      showToast('Meal deleted.');
+    }
+
+    function renderNutrition() {
+      if (!state.nutrition) state.nutrition = [];
+      const todayStr = new Date().toISOString().slice(0, 10);
+      const todayMeals = state.nutrition.filter(m => m.date === todayStr);
+      const pool = todayMeals.length ? todayMeals : state.nutrition;
+      const sum = key => pool.reduce((acc, m) => acc + (parseFloat(m[key]) || 0), 0);
+
+      const weightKg = (state.profile && state.profile.priorPeakKg) || (sortByDateDesc(state.weight || [])[0]?.weightKg) || 92;
+      const proteinTarget = Math.round(weightKg * 1.4); // ~1.2-1.6 g/kg practical muscle-preservation anchor
+      const kcalSum = Math.round(sum('calories'));
+      const protSum = +sum('proteinG').toFixed(1);
+      const carbSum = +sum('carbsG').toFixed(1);
+      const fatSum = +sum('fatG').toFixed(1);
+      const fibSum = +sum('fiberG').toFixed(1);
+
+      const kpiGrid = document.getElementById('nutritionKpiGrid');
+      if (kpiGrid) {
+        const labelPrefix = todayMeals.length ? "Today's " : 'Logged Total ';
+        const items = [
+          { label: labelPrefix + 'Calories', val: `${kcalSum} kcal`, sub: 'Energy intake' },
+          { label: labelPrefix + 'Protein', val: `${protSum} g`, sub: `Muscle target ~${proteinTarget}g/d` },
+          { label: labelPrefix + 'Carbs', val: `${carbSum} g`, sub: 'Fuel & glycogen' },
+          { label: labelPrefix + 'Fat', val: `${fatSum} g`, sub: 'Hormones & absorption' },
+          { label: labelPrefix + 'Fiber', val: `${fibSum} g`, sub: 'Gut & GI tolerance' }
+        ];
+        kpiGrid.innerHTML = items.map(it => `
+          <div class="card p-4">
+            <div class="text-xs font-medium" style="color:var(--text-muted);">${it.label}</div>
+            <div class="text-xl font-bold mt-1 text-teal-600 dark:text-teal-400">${it.val}</div>
+            <div class="text-[11px] mt-0.5" style="color:var(--text-muted);">${it.sub}</div>
+          </div>
+        `).join('');
+      }
+
+      const badge = document.getElementById('mealCountBadge');
+      if (badge) badge.textContent = `${state.nutrition.length} logged`;
+
+      const tbody = document.getElementById('mealTableBody');
+      if (tbody) {
+        const sorted = [...state.nutrition].sort((a, b) => b.date.localeCompare(a.date));
+        tbody.innerHTML = sorted.map(m => `
+          <tr>
+            <td class="font-medium whitespace-nowrap">${formatDateDDMMYYYY(m.date)}</td>
+            <td class="font-semibold">${m.name}</td>
+            <td class="font-bold">${m.calories} kcal</td>
+            <td class="font-semibold text-teal-600 dark:text-teal-400">${m.proteinG} g</td>
+            <td>${m.carbsG ?? '—'}g / ${m.fatG ?? '—'}g</td>
+            <td class="text-xs" style="color:var(--text-muted);">${m.source || 'Manual'}</td>
+            <td><button onclick="deleteMealEntry('${m.id}')" class="text-xs text-red-500 hover:underline">Delete</button></td>
+          </tr>
+        `).join('') || `<tr><td colspan="7" class="text-center py-4" style="color:var(--text-muted);">No meals logged yet. Snap a photo above to draft an entry.</td></tr>`;
+      }
+    }
+
+
+    const SB_CFG_KEY = 'pv_supabase_config_v1';
+    let sbClient = null;
+    let sbUser = null;
+    let sbSyncTimer = null;
+
+    function loadSupabaseConfig() {
+      try { return JSON.parse(localStorage.getItem(SB_CFG_KEY) || '{}'); } catch (_) { return {}; }
+    }
+
+
+    const MPN_CONDITIONS = {
+      PV: { badge: 'PV', subtitle: 'Hematocrit Target < 0.45 (45%)' },
+      ET: { badge: 'ET', subtitle: 'Platelets & Thrombotic Risk Focus' },
+      MF: { badge: 'MF', subtitle: 'Haemoglobin, Spleen & Symptoms Focus' },
+      'MPN-U': { badge: 'MPN', subtitle: 'Unclassified / Pre-MF Monitoring' },
+      OTHER: { badge: 'MPN', subtitle: 'Personal MPN Health Monitoring' }
+    };
+
+    function getMPNCondition() {
+      return localStorage.getItem('mpn_condition_v1') || 'PV';
+    }
+
+    function updateHeaderSubtitle() {
+      const sub = document.getElementById('headerSubtitle');
+      const badge = document.getElementById('headerBadge');
+      const sel = document.getElementById('mpnConditionSelect');
+      const condKey = getMPNCondition();
+      const cond = MPN_CONDITIONS[condKey] || MPN_CONDITIONS.PV;
+      if (sel && sel.value !== condKey) sel.value = condKey;
+      if (badge) badge.textContent = cond.badge;
+      const storageLabel = (typeof sbUser !== 'undefined' && sbUser) ? 'Cloud Synced' : 'Private Local Browser Storage';
+      if (sub) sub.textContent = `${storageLabel} · ${cond.subtitle}`;
+    }
+
+    function setMPNCondition(condKey) {
+      localStorage.setItem('mpn_condition_v1', condKey);
+      updateHeaderSubtitle();
+    }
+
+    function updateSupabaseUI(statusOverride) {
+      const dot = document.getElementById('sbDot');
+      const txt = document.getElementById('sbStatusText');
+      const signedOut = document.getElementById('sbSignedOutRow');
+      const signedIn = document.getElementById('sbSignedInRow');
+      const userEmail = document.getElementById('sbUserEmail');
+      if (!dot || !txt) return;
+
+      if (statusOverride) {
+        txt.textContent = statusOverride;
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+      } else if (sbUser) {
+        txt.textContent = 'Synced';
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+      } else if (sbClient) {
+        txt.textContent = 'Ready (Sign In)';
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+      } else {
+        txt.textContent = 'Local Only';
+        dot.className = 'w-2 h-2 rounded-full bg-slate-400';
+      }
+
+      if (typeof updateHeaderSubtitle === 'function') updateHeaderSubtitle();
+      if (signedOut && signedIn) {
+        signedOut.classList.toggle('hidden', !!sbUser);
+        signedIn.classList.toggle('hidden', !sbUser);
+        if (userEmail && sbUser) userEmail.textContent = sbUser.email || sbUser.id;
+      }
+    }
+
+    function openSupabaseModal() {
+      const cfg = loadSupabaseConfig();
+      const u = document.getElementById('sb_url');
+      const k = document.getElementById('sb_key');
+      if (u) u.value = cfg.url || '';
+      if (k) k.value = cfg.key || '';
+      updateSupabaseUI();
+      document.getElementById('supabaseModal')?.classList.remove('hidden');
+    }
+
+    function closeSupabaseModal() {
+      document.getElementById('supabaseModal')?.classList.add('hidden');
+    }
+
+    async function initSupabase() {
+      const cfg = loadSupabaseConfig();
+      if (!cfg.url || !cfg.key || !window.supabase) {
+        sbClient = null;
+        sbUser = null;
+        updateSupabaseUI();
+        return;
+      }
+      sbClient = window.supabase.createClient(cfg.url, cfg.key);
+      const { data } = await sbClient.auth.getSession();
+      sbUser = data?.session?.user || null;
+      sbClient.auth.onAuthStateChange((_ev, session) => {
+        sbUser = session?.user || null;
+        updateSupabaseUI();
+        if (sbUser) pullFromSupabase(true);
+      });
+      updateSupabaseUI();
+      if (sbUser) pullFromSupabase(true);
+    }
+
+    async function saveSupabaseConfig() {
+      const url = (document.getElementById('sb_url')?.value || '').trim();
+      const key = (document.getElementById('sb_key')?.value || '').trim();
+      if (!url || !key) return showToast('Enter both Project URL and Anon/Publishable key.');
+      localStorage.setItem(SB_CFG_KEY, JSON.stringify({ url, key }));
+      await initSupabase();
+      if (typeof updateHeaderSubtitle === 'function') updateHeaderSubtitle();
+      showToast('Supabase client connected.');
+    }
+
+    function clearSupabaseConfig() {
+      localStorage.removeItem(SB_CFG_KEY);
+      sbClient = null;
+      sbUser = null;
+      updateSupabaseUI();
+      showToast('Disconnected Supabase (local storage kept).');
+    }
+
+    async function signInWithSupabasePassword() {
+      if (!sbClient) return showToast('Connect Project URL & key first.');
+      const email = (document.getElementById('sb_email')?.value || '').trim();
+      const password = (document.getElementById('sb_password')?.value || '');
+      if (!email || !password) return showToast('Enter both email and password.');
+      const { data, error } = await sbClient.auth.signInWithPassword({ email, password });
+      if (error) return showToast('Sign in failed: ' + error.message);
+      sbUser = data?.user || null;
+      updateSupabaseUI();
+      showToast('Signed in to Supabase.');
+      pullFromSupabase(true);
+    }
+
+    async function signUpWithSupabasePassword() {
+      if (!sbClient) return showToast('Connect Project URL & key first.');
+      const email = (document.getElementById('sb_email')?.value || '').trim();
+      const password = (document.getElementById('sb_password')?.value || '');
+      if (!email || password.length < 6) return showToast('Enter email and a password (6+ characters).');
+      const { data, error } = await sbClient.auth.signUp({ email, password });
+      if (error) return showToast('Sign up failed: ' + error.message);
+      if (data?.session) {
+        sbUser = data.user;
+        updateSupabaseUI();
+        showToast('Account created & signed in.');
+      } else {
+        showToast('Account created! Confirm your email (if required), then click Sign In.');
+      }
+    }
+
+    async function sendSupabaseMagicLink() {
+      if (!sbClient) return showToast('Connect Project URL & key first.');
+      const email = (document.getElementById('sb_email')?.value || '').trim();
+      if (!email) return showToast('Enter your email.');
+      const { error } = await sbClient.auth.signInWithOtp({ email });
+      if (error) return showToast('Auth error: ' + error.message);
+      showToast('Magic link sent — check your inbox.');
+    }
+
+    async function signOutSupabase() {
+      if (!sbClient) return;
+      await sbClient.auth.signOut();
+      sbUser = null;
+      updateSupabaseUI();
+      showToast('Signed out.');
+    }
+
+    async function pushToSupabase(silent = false) {
+      if (!sbClient || !sbUser) {
+        if (!silent) showToast('Sign in with Supabase first.');
+        return;
+      }
+      updateSupabaseUI('Syncing...');
+      const { error } = await sbClient
+        .from('pv_tracker_state')
+        .upsert({ user_id: sbUser.id, state_json: state, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+      if (error) {
+        updateSupabaseUI('Sync Error');
+        if (!silent) showToast('Push failed: ' + error.message);
+        return;
+      }
+      updateSupabaseUI();
+      if (!silent) showToast('Pushed local tracker state to Supabase.');
+    }
+
+    async function pullFromSupabase(silent = false) {
+      if (!sbClient || !sbUser) {
+        if (!silent) showToast('Sign in with Supabase first.');
+        return;
+      }
+      updateSupabaseUI('Pulling...');
+      const { data, error } = await sbClient
+        .from('pv_tracker_state')
+        .select('state_json')
+        .eq('user_id', sbUser.id)
+        .maybeSingle();
+      if (error) {
+        updateSupabaseUI('Sync Error');
+        if (!silent) showToast('Pull failed: ' + error.message);
+        return;
+      }
+      if (data && data.state_json && typeof data.state_json === 'object') {
+        state = Object.assign(
+          { profile: {}, weight: [], blood: [], panels: [], symptoms: [], watch: [], lifestyle: [], mood: [], riskEvents: [], medications: [], nutrition: [] },
+          data.state_json
+        );
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        renderAll();
+        if (!silent) showToast('Pulled cloud state from Supabase.');
+      } else if (!silent) {
+        showToast('No cloud row yet — click Push Local → Cloud.');
+      }
+      updateSupabaseUI();
+    }
+
+    function scheduleSupabaseSync() {
+      if (!sbClient || !sbUser) return;
+      clearTimeout(sbSyncTimer);
+      sbSyncTimer = setTimeout(() => pushToSupabase(true), 800);
+    }
+
+    if (typeof updateHeaderSubtitle === 'function') updateHeaderSubtitle();
+    initSupabase().catch(() => {});
+    renderSymptomSliders();
+    renderAll();
+  </script>
+</body>
+</html>
