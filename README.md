@@ -7,7 +7,42 @@ A privacy-first, single-file web application for tracking Myeloproliferative Neo
 Built to run directly in a browser with no build step or backend server, it stores data locally in `localStorage` by default and supports optional per-user cloud sync through *Supabase*.
 
 > *Disclaimer:* MPN Health Tracker is a personal tracking tool, not a medical device. It does not provide medical advice, diagnosis, or treatment decisions. Always review blood counts, symptoms, and medication changes with your haematologist or care team.
+## Screenshots
 
+*(All screenshots use dummy sample data for "Joe Blogs".)*
+
+### Dashboard
+![Dashboard](screenshots/Dashboard.JPG)
+
+### Interactive Body Map
+![Interactive Body Map](screenshots/bodymap.JPG)
+
+### Blood Counts (FBC)
+![Blood Counts](screenshots/BloodCounts.JPG)
+
+### Symptoms (MPN-10)
+![Symptoms MPN-10](screenshots/Symptoms.JPG)
+
+### Iron & Brain
+![Iron and Brain](screenshots/Iron&Brain.JPG)
+
+### Amazfit Watch
+![Amazfit Watch](screenshots/smartwatch.JPG)
+
+### Profile & Weight
+![Profile and Weight](screenshots/Profile&Weight.JPG)
+
+### Nutrition & Meals
+![Nutrition and Meals](screenshots/Nutrition&Meals.JPG)
+
+### Supplements & Logs
+![Supplements and Logs](screenshots/Supplements&Logs.JPG)
+
+### Independent Panels
+![Independent Panels](screenshots/ndependent.JPG)
+
+### CSV Import
+![CSV Import](screenshots/CSVImport.JPG)
 Features
 
 Dashboard & Charts: Color-coded KPI cards against PV/clinical targets (including Hematocrit `< 45%` / `0.45`), a discrete bar/threshold chart with metric comparisons, functional iron depletion alerts, and latest symptom/watch snapshots.
