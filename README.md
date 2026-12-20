@@ -39,7 +39,7 @@ Built to run directly in a browser with no build step or backend server, it stor
 ![Supplements and Logs](screenshots/Supplements&Logs.JPG)
 
 ### Independent Panels
-![Independent Panels](screenshots/ndependent.JPG)
+![Independent Panels](screenshots/ndependentPanels.JPG)
 
 ### CSV Import
 ![CSV Import](screenshots/CSVImport.JPG)
