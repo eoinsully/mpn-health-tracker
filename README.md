@@ -15,7 +15,7 @@ Built to run directly in a browser with no build step or backend server, it stor
 ![Dashboard](screenshots/Dashboard.JPG)
 
 ### Interactive Body Map
-![Interactive Body Map](screenshots/bodymap.JPG)
+![Interactive Body Map](screenshots/BodyMap.JPG)
 
 ### Blood Counts (FBC)
 ![Blood Counts](screenshots/BloodCounts.JPG)
